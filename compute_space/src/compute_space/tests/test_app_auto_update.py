@@ -11,7 +11,6 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-import httpx
 import pytest
 from litestar.testing import TestClient
 
@@ -205,80 +204,6 @@ async def test_already_up_to_date(cfg: Config, tmp_path: Path, side_effects: dic
     result = await apps_mod.auto_update_app(app.app_id, cfg)
     assert result.outcome == AppUpdateOutcome.UP_TO_DATE
     assert side_effects["reloads"] == []
-
-
-def _follow_releases_from_registry(
-    app: FakeApp, monkeypatch: pytest.MonkeyPatch, latest: str, org: str = "cloud-in-a-bottle"
-) -> list[httpx.Request]:
-    """Make ``app`` follow releases with a prebuilt image from ``org``, served by a fake registry that asks for an
-    anonymous token, then answers sha256:current for every tag but `latest`, which is ``latest``. Returns the requests
-    the registry got."""
-    manifest = app.v1_raw.replace(
-        "[runtime.container]", '[runtime.container]\nprebuilt_image = "registry.cloudinabottle.org/thing"'
-    ).replace('version = "1.0.0"', 'version = "1.0.0"\nrelease_tag_format = "semver"')
-    with closing(get_db()) as db:
-        db.execute(
-            "UPDATE apps SET repo_url = ?, manifest_raw = ? WHERE app_id = ?",
-            (f"https://github.com/{org}/thing", manifest, app.app_id),
-        )
-        db.commit()
-    requests: list[httpx.Request] = []
-
-    def handle(request: httpx.Request) -> httpx.Response:
-        requests.append(request)
-        if request.url.path == "/registry-token":
-            assert request.url.params["scope"] == "repository:thing:pull"
-            return httpx.Response(200, json={"token": "t0ken"})
-        if request.headers.get("Authorization") != "Bearer t0ken":
-            challenge = (
-                'Bearer realm="https://registry.cloudinabottle.org/registry-token",'
-                'service="registry.cloudinabottle.org",scope="repository:thing:pull"'
-            )
-            return httpx.Response(401, headers={"WWW-Authenticate": challenge})
-        assert request.method == "HEAD"
-        digest = latest if request.url.path.endswith("/latest") else "sha256:current"
-        return httpx.Response(200, headers={"Docker-Content-Digest": digest})
-
-    real_client = httpx.AsyncClient
-    monkeypatch.setattr(
-        httpx, "AsyncClient", lambda **kwargs: real_client(transport=httpx.MockTransport(handle), **kwargs)
-    )
-    return requests
-
-
-@pytest.mark.asyncio
-async def test_registry_saying_up_to_date_skips_the_pull(
-    cfg: Config, tmp_path: Path, side_effects: dict[str, Any], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    app = FakeApp(cfg, tmp_path, "registry-current")
-    _follow_releases_from_registry(app, monkeypatch, latest="sha256:current")
-    result = await apps_mod.auto_update_app(app.app_id, cfg)
-    assert result.outcome == AppUpdateOutcome.UP_TO_DATE
-    assert side_effects["pulls"] == 0
-    assert app.head() == app.v1
-
-
-@pytest.mark.asyncio
-async def test_registry_saying_newer_goes_on_to_the_pull(
-    cfg: Config, tmp_path: Path, side_effects: dict[str, Any], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    app = FakeApp(cfg, tmp_path, "registry-newer")
-    _follow_releases_from_registry(app, monkeypatch, latest="sha256:newer")
-    side_effects["pull_error"] = "stop here"
-    result = await apps_mod.auto_update_app(app.app_id, cfg)
-    assert result.outcome == AppUpdateOutcome.FAILED
-    assert side_effects["pulls"] == 1
-
-
-@pytest.mark.asyncio
-async def test_registry_isnt_asked_about_other_orgs_apps(
-    cfg: Config, tmp_path: Path, side_effects: dict[str, Any], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # Their `latest` may be something other than the newest release.
-    app = FakeApp(cfg, tmp_path, "registry-other-org")
-    requests = _follow_releases_from_registry(app, monkeypatch, latest="sha256:current", org="someone")
-    await apps_mod.auto_update_app(app.app_id, cfg)
-    assert requests == []
 
 
 @pytest.mark.asyncio

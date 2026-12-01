@@ -3,8 +3,10 @@ import os
 import re
 import sqlite3
 import subprocess
+from enum import StrEnum
 from pathlib import Path
 
+import attr
 import httpx
 
 from compute_space.core.git_ops import get_head_sha
@@ -16,15 +18,10 @@ from compute_space.core.manifest import AppManifest
 from compute_space.core.manifest import parse_manifest_from_string
 from compute_space.core.oauth import OAuthRequired
 from compute_space.core.oauth import get_oauth_token
-from compute_space.core.prebuilt_image import SIGNING_ORG
-from compute_space.core.prebuilt_image import github_repository
 from compute_space.core.releases import follows_releases
 from openhost_system_agent.git_commands import git_command
 from openhost_system_agent.release_tags import newest_release
 
-# Our apps' CI (app-template's app-image.yml) keeps this tag on the newest release's image. Other repos may use it for
-# something else (their default branch's head, say), so only our org's apps are asked about it.
-LATEST_TAG = "latest"
 _ACCEPT = (
     "application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, "
     "application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json"
@@ -36,13 +33,35 @@ class UpdateCheckError(RuntimeError):
     """Whether there's a newer version couldn't be told."""
 
 
-async def check_for_update(app_row: sqlite3.Row) -> bool:
-    """Whether the app's upstream has a newer version than the one checked out: its newest release, for an app that
-    follows releases, else the head of the branch it tracks. Doesn't change the checkout. Raises
-    :class:`UpdateCheckError` when it can't be told (not a git checkout, the upstream unreachable).
+class InstallSource(StrEnum):
+    # The target commit's prebuilt image is in the registry, so installing it pulls that (apps.prepare_app_image).
+    PREBUILT_IMAGE = "PREBUILT_IMAGE"
+    # Installing it builds the repo: the app has no prebuilt image, or there isn't one for that commit.
+    BUILD = "BUILD"
+    # The app has a prebuilt image, but the registry couldn't be asked whether there's one for that commit.
+    UNKNOWN = "UNKNOWN"
 
-    Asks the image registry first when it can answer (registry_says_newest_is), since that's two HEAD requests;
-    otherwise lists the upstream's refs with ``git ls-remote``, which fetches nothing."""
+
+@attr.s(auto_attribs=True, frozen=True)
+class UpdateCheck:
+    current_commit: str
+    # What an update would move to: the newest release, for an app that follows releases, else the head of the branch
+    # it tracks (or the pinned commit itself).
+    target_commit: str
+    # The target's release tag, for an app that follows releases.
+    target_release: str | None
+    source: InstallSource
+
+    @property
+    def update_available(self) -> bool:
+        return self.target_commit != self.current_commit
+
+
+async def check_for_update(app_row: sqlite3.Row) -> UpdateCheck:
+    """What an update of the app would install, and from where, without changing its checkout: the target from its
+    upstream's refs (``git ls-remote``, which fetches nothing), and whether the registry has the target's prebuilt
+    image (a HEAD request). Raises :class:`UpdateCheckError` when the target can't be told (not a git checkout, the
+    upstream unreachable)."""
     repo_path, repo_url = app_row["repo_path"], app_row["repo_url"]
     if not repo_path or not repo_url or not os.path.isdir(os.path.join(repo_path, ".git")):
         raise UpdateCheckError("not installed from a git repository")
@@ -50,58 +69,58 @@ async def check_for_update(app_row: sqlite3.Row) -> bool:
         _, ref = parse_repo_url(repo_url)
     except ValueError as e:
         raise UpdateCheckError(str(e)) from e
-    if ref is not None and _COMMIT_RE.fullmatch(ref):
-        return False  # pinned to a commit, which never moves
     try:
         manifest: AppManifest | None = parse_manifest_from_string(app_row["manifest_raw"] or "")
     except ValueError:
         manifest = None
     try:
-        head = await get_head_sha(Path(repo_path))
+        current = await get_head_sha(Path(repo_path))
     except ValueError as e:
         raise UpdateCheckError("no commit checked out") from e
 
+    if ref is not None and _COMMIT_RE.fullmatch(ref):
+        # Pinned to a commit, which never moves, and which is built rather than pulled.
+        return UpdateCheck(
+            current_commit=current, target_commit=current, target_release=None, source=InstallSource.BUILD
+        )
+
     if manifest is not None and follows_releases(repo_url, manifest):
-        newest_is_head = await registry_says_newest_is(manifest, repo_url, head)
-        if newest_is_head is not None:
-            return not newest_is_head
         refs = await _remote_refs(repo_path, "--tags", "origin", "v*")
-        newest = newest_release([name.removeprefix("refs/tags/") for name in refs])
-        if newest is None:
+        release = newest_release([name.removeprefix("refs/tags/") for name in refs])
+        if release is None:
             raise UpdateCheckError("the upstream has no vX.Y.Z release tag")
-        return refs[f"refs/tags/{newest}"] != head
+        target = refs[f"refs/tags/{release}"]
+        return UpdateCheck(
+            current_commit=current,
+            target_commit=target,
+            target_release=release,
+            source=await _source(manifest.prebuilt_image, target),
+        )
 
     refs = await _remote_refs(repo_path, "origin", ref or "HEAD")
     wanted = ["HEAD"] if ref is None else [f"refs/heads/{ref}", f"refs/tags/{ref}"]
-    remote = next((refs[name] for name in wanted if name in refs), None)
-    if remote is None:
+    head = next((refs[name] for name in wanted if name in refs), None)
+    if head is None:
         raise UpdateCheckError(f"the upstream has no {ref or 'HEAD'}")
-    return remote != head
+    # Only releases are pulled as prebuilt images; anything else is built.
+    return UpdateCheck(current_commit=current, target_commit=head, target_release=None, source=InstallSource.BUILD)
 
 
-async def registry_says_newest_is(manifest: AppManifest, repo_url: str, commit_sha: str) -> bool | None:
-    """Whether ``commit_sha`` is the newest release, by its image registry: True if `latest` is the image built from
-    it, False if `latest` is another image. None if the registry can't say: no prebuilt image from our org, no
-    `latest` tag, or the registry couldn't be reached."""
-    image = manifest.prebuilt_image
-    repository = github_repository(repo_url)
-    if image is None or repository is None or repository.split("/", 1)[0].lower() != SIGNING_ORG:
-        return None
+async def _source(prebuilt_image: str | None, commit: str) -> InstallSource:
+    if prebuilt_image is None:
+        return InstallSource.BUILD
     try:
         async with httpx.AsyncClient(timeout=10, headers={"User-Agent": "cloud-in-a-bottle-update-check"}) as client:
-            latest = await _tag_digest(client, image, LATEST_TAG)
-            current = await _tag_digest(client, image, commit_sha) if latest is not None else None
+            exists = await _image_exists(client, prebuilt_image, commit)
     except (httpx.HTTPError, KeyError, ValueError) as e:
-        logger.warning("could not check {} for a newer release: {}", image, e)
-        return None
-    if latest is None or current is None:
-        return None
-    return latest == current
+        logger.warning("could not check {} for {}'s image: {}", prebuilt_image, commit, e)
+        return InstallSource.UNKNOWN
+    return InstallSource.PREBUILT_IMAGE if exists else InstallSource.BUILD
 
 
-async def _tag_digest(client: httpx.AsyncClient, image: str, tag: str) -> str | None:
-    """The digest ``image:tag`` points to (a HEAD, so nothing is downloaded), or None if there's no such tag. Answers
-    an anonymous token challenge as public registries ask (realm, service and scope in WWW-Authenticate)."""
+async def _image_exists(client: httpx.AsyncClient, image: str, tag: str) -> bool:
+    """Whether ``image:tag`` exists, from a HEAD of its manifest (so nothing is downloaded). Answers an anonymous
+    token challenge as public registries ask (realm, service and scope in WWW-Authenticate)."""
     host, _, repository = image.partition("/")
     url = f"https://{host}/v2/{repository}/manifests/{tag}"
     response = await client.head(url, headers={"Accept": _ACCEPT})
@@ -112,9 +131,9 @@ async def _tag_digest(client: httpx.AsyncClient, image: str, tag: str) -> str | 
         token = token_response.json()["token"]
         response = await client.head(url, headers={"Accept": _ACCEPT, "Authorization": f"Bearer {token}"})
     if response.status_code == 404:
-        return None
+        return False
     response.raise_for_status()
-    return response.headers["Docker-Content-Digest"]
+    return True
 
 
 async def _remote_refs(repo_path: str, *args: str) -> dict[str, str]:

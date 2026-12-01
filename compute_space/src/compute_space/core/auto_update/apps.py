@@ -75,7 +75,7 @@ async def auto_update_app(app_id: str, config: Config) -> AppUpdateResult:
     if row["status"] != "running":
         return result(AppUpdateOutcome.SKIPPED, f"not running ({row['status']})")
     try:
-        if not await check_for_update(row):
+        if not (await check_for_update(row)).update_available:
             return result(AppUpdateOutcome.UP_TO_DATE)
     except UpdateCheckError as e:
         return result(AppUpdateOutcome.FAILED, f"could not check for updates: {e}")

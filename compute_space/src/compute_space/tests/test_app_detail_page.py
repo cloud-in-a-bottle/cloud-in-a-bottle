@@ -18,6 +18,8 @@ from markupsafe import escape
 from compute_space.config import Config
 from compute_space.config import provide_config
 from compute_space.config import set_active_config
+from compute_space.core.app_update_check import InstallSource
+from compute_space.core.app_update_check import UpdateCheck
 from compute_space.core.app_update_check import UpdateCheckError
 from compute_space.db import provide_db
 from compute_space.db.connection import init_db
@@ -89,34 +91,47 @@ def test_app_detail_renders_error_row(cfg: Any) -> None:
         assert '<tr id="app-error-row" hidden>' in resp_ok.text
 
 
-@pytest.mark.parametrize(("newer", "shown"), [(True, True), (False, False), (None, False)])  # None: it raises
+@pytest.mark.parametrize(
+    ("target", "source", "expected"),
+    [
+        (
+            "new",
+            InstallSource.PREBUILT_IMAGE,
+            "(v1.1.0, as a prebuilt",
+        ),
+        ("new", InstallSource.BUILD, "built from source when installed"),
+        ("current", InstallSource.BUILD, None),
+        (None, InstallSource.BUILD, None),  # the check raised
+    ],
+)
 def test_update_available_notice(
-    cfg: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, newer: bool | None, shown: bool
+    cfg: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    target: str | None,
+    source: InstallSource,
+    expected: str | None,
 ) -> None:
     set_active_config(cfg)
-    subprocess.run(["git", "init", "-q", str(tmp_path / "repo")], check=True)
-    subprocess.run(
-        ["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "c"],
-        cwd=tmp_path / "repo",
-        check=True,
-    )
     with sqlite3.connect(cfg.db_path) as conn:
         conn.execute(
             "INSERT INTO apps (app_id, name, version, repo_path, local_port, status) "
-            "VALUES ('upd-app-id', 'upd-app', '1.0.0', ?, 19127, 'running')",
-            (str(tmp_path / "repo"),),
+            "VALUES ('upd-app-id', 'upd-app', '1.0.0', '/tmp/upd-app', 19127, 'running')"
         )
 
-    async def fake_check(_row: object) -> bool:
-        if newer is None:
+    async def fake_check(_row: object) -> UpdateCheck:
+        if target is None:
             raise UpdateCheckError("unreachable")
-        return newer
+        return UpdateCheck(current_commit="current", target_commit=target, target_release="v1.1.0", source=source)
 
     monkeypatch.setattr(pages_apps, "check_for_update", fake_check)
     with TestClient(app=_build_app(cfg)) as client:
         client.cookies.update(auth_cookie(cfg))
         page = client.get("/app_detail/upd-app").text
-    assert ("A newer version of this app is available." in page) is shown
+    if expected is None:
+        assert "A newer version of this app is available" not in page
+    else:
+        assert expected in page
 
 
 @pytest.mark.parametrize(

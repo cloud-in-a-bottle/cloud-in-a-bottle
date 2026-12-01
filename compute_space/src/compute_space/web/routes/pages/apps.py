@@ -16,6 +16,7 @@ from litestar.response import Template
 
 from compute_space.config import Config
 from compute_space.core.app_id import is_valid_app_name
+from compute_space.core.app_update_check import UpdateCheck
 from compute_space.core.app_update_check import UpdateCheckError
 from compute_space.core.app_update_check import check_for_update
 from compute_space.core.apps import deserialize_links
@@ -121,9 +122,9 @@ async def app_detail(
     )
     default_branch = await _tracked_default_branch(app_row["repo_url"], app_row["repo_path"])
     try:
-        update_available = await check_for_update(app_row)
+        update_check: UpdateCheck | None = await check_for_update(app_row)
     except UpdateCheckError:
-        update_available = False
+        update_check = None
 
     return Template(
         template_name="app_detail.html",
@@ -139,7 +140,7 @@ async def app_detail(
             "ungranted_permissions": ungranted_perms,
             "edit_app": edit_app,
             "default_branch": default_branch,
-            "update_available": update_available,
+            "update": update_check if update_check is not None and update_check.update_available else None,
         },
     )
 

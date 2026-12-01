@@ -78,9 +78,11 @@ None. All paths require Cloud in a Bottle login.
   {{ notice("Waiting for app to finish deploying. You'll be redirected automatically once it's ready.") }}
   {% endif %}
 
-  {% if update_available %}
-  {% call notice() %}A newer version of this app is available. <strong>Update &amp; Reload</strong>, under Actions,
-    installs it.{% endcall %}
+  {% if update %}
+  {% call notice() %}A newer version of this app is available
+    ({{ update.target_release or update.target_commit[:8] }}{% if update.source == "PREBUILT_IMAGE" %}, as a prebuilt
+    image{% elif update.source == "BUILD" %}, built from source when installed{% endif %}).
+    <strong>Update &amp; Reload</strong>, under Actions, installs it.{% endcall %}
   {% endif %}
 
   {% call info_table() %}
