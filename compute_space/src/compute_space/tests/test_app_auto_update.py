@@ -94,6 +94,9 @@ class FakeApp:
         self.v2 = _commit_manifest(self.repo, name, "1.1.0", v2_extra)
         # Stands in for the remote's newest commit, which the fake pull checks out.
         _git(self.repo, "tag", "upstream", self.v2)
+        # And the remote itself, at v2, which the update check lists.
+        _git(tmp_path, "clone", "-q", str(self.repo), str(tmp_path / f"{name}-upstream"))
+        _git(self.repo, "remote", "add", "origin", str(tmp_path / f"{name}-upstream"))
         _git(self.repo, "reset", "-q", "--hard", self.v1)
         self.app_id = new_app_id()
         self.repo_url = f"https://github.com/x/{name}@main"
@@ -274,10 +277,8 @@ async def test_registry_isnt_asked_about_other_orgs_apps(
     # Their `latest` may be something other than the newest release.
     app = FakeApp(cfg, tmp_path, "registry-other-org")
     requests = _follow_releases_from_registry(app, monkeypatch, latest="sha256:current", org="someone")
-    side_effects["pull_error"] = "stop here"
     await apps_mod.auto_update_app(app.app_id, cfg)
     assert requests == []
-    assert side_effects["pulls"] == 1
 
 
 @pytest.mark.asyncio

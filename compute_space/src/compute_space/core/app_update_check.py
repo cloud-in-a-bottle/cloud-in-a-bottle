@@ -8,10 +8,14 @@ from pathlib import Path
 import httpx
 
 from compute_space.core.git_ops import get_head_sha
+from compute_space.core.git_ops import github_token_git_config
+from compute_space.core.git_ops import is_github_repo_url
 from compute_space.core.git_ops import parse_repo_url
 from compute_space.core.logging import logger
 from compute_space.core.manifest import AppManifest
 from compute_space.core.manifest import parse_manifest_from_string
+from compute_space.core.oauth import OAuthRequired
+from compute_space.core.oauth import get_oauth_token
 from compute_space.core.prebuilt_image import SIGNING_ORG
 from compute_space.core.prebuilt_image import github_repository
 from compute_space.core.releases import follows_releases
@@ -28,20 +32,24 @@ _ACCEPT = (
 _COMMIT_RE = re.compile(r"[0-9a-f]{7,40}")
 
 
-async def check_for_update(app_row: sqlite3.Row) -> bool | None:
+class UpdateCheckError(RuntimeError):
+    """Whether there's a newer version couldn't be told."""
+
+
+async def check_for_update(app_row: sqlite3.Row) -> bool:
     """Whether the app's upstream has a newer version than the one checked out: its newest release, for an app that
-    follows releases, else the head of the branch it tracks. None when that can't be told (not a git checkout, a
-    private repo, unreachable). Doesn't change the checkout.
+    follows releases, else the head of the branch it tracks. Doesn't change the checkout. Raises
+    :class:`UpdateCheckError` when it can't be told (not a git checkout, the upstream unreachable).
 
     Asks the image registry first when it can answer (registry_says_newest_is), since that's two HEAD requests;
     otherwise lists the upstream's refs with ``git ls-remote``, which fetches nothing."""
     repo_path, repo_url = app_row["repo_path"], app_row["repo_url"]
     if not repo_path or not repo_url or not os.path.isdir(os.path.join(repo_path, ".git")):
-        return None
+        raise UpdateCheckError("not installed from a git repository")
     try:
         _, ref = parse_repo_url(repo_url)
-    except ValueError:
-        return None
+    except ValueError as e:
+        raise UpdateCheckError(str(e)) from e
     if ref is not None and _COMMIT_RE.fullmatch(ref):
         return False  # pinned to a commit, which never moves
     try:
@@ -50,25 +58,25 @@ async def check_for_update(app_row: sqlite3.Row) -> bool | None:
         manifest = None
     try:
         head = await get_head_sha(Path(repo_path))
-    except ValueError:
-        return None  # no commit checked out
+    except ValueError as e:
+        raise UpdateCheckError("no commit checked out") from e
 
     if manifest is not None and follows_releases(repo_url, manifest):
         newest_is_head = await registry_says_newest_is(manifest, repo_url, head)
         if newest_is_head is not None:
             return not newest_is_head
         refs = await _remote_refs(repo_path, "--tags", "origin", "v*")
-        if refs is None:
-            return None
         newest = newest_release([name.removeprefix("refs/tags/") for name in refs])
-        return None if newest is None else refs[f"refs/tags/{newest}"] != head
+        if newest is None:
+            raise UpdateCheckError("the upstream has no vX.Y.Z release tag")
+        return refs[f"refs/tags/{newest}"] != head
 
     refs = await _remote_refs(repo_path, "origin", ref or "HEAD")
-    if refs is None:
-        return None
     wanted = ["HEAD"] if ref is None else [f"refs/heads/{ref}", f"refs/tags/{ref}"]
     remote = next((refs[name] for name in wanted if name in refs), None)
-    return None if remote is None else remote != head
+    if remote is None:
+        raise UpdateCheckError(f"the upstream has no {ref or 'HEAD'}")
+    return remote != head
 
 
 async def registry_says_newest_is(manifest: AppManifest, repo_url: str, commit_sha: str) -> bool | None:
@@ -109,24 +117,19 @@ async def _tag_digest(client: httpx.AsyncClient, image: str, tag: str) -> str | 
     return response.headers["Docker-Content-Digest"]
 
 
-async def _remote_refs(repo_path: str, *args: str) -> dict[str, str] | None:
-    """``git ls-remote <args>`` in the checkout, as ref name to commit (an annotated tag by the commit it points to),
-    or None if it failed (a private repo asks for credentials, which nobody is there to give)."""
-    try:
-        result = await asyncio.to_thread(
-            subprocess.run,
-            git_command("ls-remote", *args),
-            cwd=repo_path,
-            capture_output=True,
-            text=True,
-            timeout=30,
-            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
-        )
-    except subprocess.TimeoutExpired:
-        return None
+async def _remote_refs(repo_path: str, *args: str) -> dict[str, str]:
+    """``git ls-remote <args>`` in the checkout, as ref name to commit (an annotated tag by the commit it points to).
+    Tries anonymously, then with the stored GitHub grant, as the update's pull does (a private repo)."""
+    result = await _ls_remote(repo_path, [], args)
+    if result.returncode != 0 and is_github_repo_url(_remote_url(repo_path)):
+        try:
+            token = await get_oauth_token("github", ["repo"], return_to="/settings")
+        except (OAuthRequired, RuntimeError):
+            pass
+        else:
+            result = await _ls_remote(repo_path, github_token_git_config(token), args)
     if result.returncode != 0:
-        logger.warning("could not list {}'s upstream refs: {}", repo_path, result.stderr.strip())
-        return None
+        raise UpdateCheckError(f"git ls-remote failed: {result.stderr.strip()}")
     refs: dict[str, str] = {}
     for line in result.stdout.splitlines():
         sha, _, name = line.partition("\t")
@@ -135,3 +138,26 @@ async def _remote_refs(repo_path: str, *args: str) -> dict[str, str] | None:
         else:
             refs.setdefault(name, sha)
     return refs
+
+
+async def _ls_remote(repo_path: str, config: list[str], args: tuple[str, ...]) -> subprocess.CompletedProcess[str]:
+    try:
+        return await asyncio.to_thread(
+            subprocess.run,
+            git_command(*config, "ls-remote", *args),
+            cwd=repo_path,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            # Nobody is there to type a password: fail instead of waiting for one.
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+        )
+    except subprocess.TimeoutExpired as e:
+        raise UpdateCheckError("git ls-remote timed out") from e
+
+
+def _remote_url(repo_path: str) -> str:
+    result = subprocess.run(
+        git_command("remote", "get-url", "origin"), cwd=repo_path, capture_output=True, text=True, timeout=10
+    )
+    return result.stdout.strip()

@@ -13,6 +13,7 @@ from compute_space.core import archive_backend
 from compute_space.core.app_update import UpdateNotApplied
 from compute_space.core.app_update import check_out_update_release
 from compute_space.core.app_update import prepare_update_image
+from compute_space.core.app_update_check import UpdateCheckError
 from compute_space.core.app_update_check import check_for_update
 from compute_space.core.app_update_review import pending_update_review
 from compute_space.core.apps import app_container_log_path
@@ -73,10 +74,11 @@ async def auto_update_app(app_id: str, config: Config) -> AppUpdateResult:
     # A stopped app stays stopped, and one in error or mid-reload is the owner's to look at.
     if row["status"] != "running":
         return result(AppUpdateOutcome.SKIPPED, f"not running ({row['status']})")
-    # Nothing to do when the upstream has nothing newer (a commit pin never does). If that can't be told, the pull
-    # below decides.
-    if await check_for_update(row) is False:
-        return result(AppUpdateOutcome.UP_TO_DATE)
+    try:
+        if not await check_for_update(row):
+            return result(AppUpdateOutcome.UP_TO_DATE)
+    except UpdateCheckError as e:
+        return result(AppUpdateOutcome.FAILED, f"could not check for updates: {e}")
     repo_url = row["repo_url"] or ""
     # A manual update would discard local edits (it checks out with -f); don't do that unattended.
     if await is_dirty(Path(repo_path)):

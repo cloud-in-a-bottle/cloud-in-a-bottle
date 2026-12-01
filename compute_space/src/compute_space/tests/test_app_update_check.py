@@ -4,6 +4,7 @@ from typing import Any
 
 import pytest
 
+from compute_space.core.app_update_check import UpdateCheckError
 from compute_space.core.app_update_check import check_for_update
 
 _RELEASES = '[app]\nname = "x"\nversion = "1.0.0"\nrelease_tag_format = "semver"\n\n[runtime.container]\nimage = "Dockerfile"\nport = 5000\n'
@@ -68,4 +69,5 @@ async def test_commit_pin_never_has_an_update(repos: tuple[Path, Path]) -> None:
 async def test_unreachable_upstream_cant_tell(repos: tuple[Path, Path], tmp_path: Path) -> None:
     _, checkout = repos
     _git(checkout, "remote", "set-url", "origin", str(tmp_path / "gone"))
-    assert await check_for_update(_row(checkout, "https://github.com/x/y", _PLAIN)) is None  # type: ignore[arg-type]
+    with pytest.raises(UpdateCheckError):
+        await check_for_update(_row(checkout, "https://github.com/x/y", _PLAIN))  # type: ignore[arg-type]

@@ -18,6 +18,7 @@ from markupsafe import escape
 from compute_space.config import Config
 from compute_space.config import provide_config
 from compute_space.config import set_active_config
+from compute_space.core.app_update_check import UpdateCheckError
 from compute_space.db import provide_db
 from compute_space.db.connection import init_db
 from compute_space.web.app import _template_globals
@@ -88,7 +89,7 @@ def test_app_detail_renders_error_row(cfg: Any) -> None:
         assert '<tr id="app-error-row" hidden>' in resp_ok.text
 
 
-@pytest.mark.parametrize(("newer", "shown"), [(True, True), (False, False), (None, False)])
+@pytest.mark.parametrize(("newer", "shown"), [(True, True), (False, False), (None, False)])  # None: it raises
 def test_update_available_notice(
     cfg: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, newer: bool | None, shown: bool
 ) -> None:
@@ -106,7 +107,9 @@ def test_update_available_notice(
             (str(tmp_path / "repo"),),
         )
 
-    async def fake_check(_row: object) -> bool | None:
+    async def fake_check(_row: object) -> bool:
+        if newer is None:
+            raise UpdateCheckError("unreachable")
         return newer
 
     monkeypatch.setattr(pages_apps, "check_for_update", fake_check)
