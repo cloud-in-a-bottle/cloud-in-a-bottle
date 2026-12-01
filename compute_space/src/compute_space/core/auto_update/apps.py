@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import os
-import re
 from contextlib import closing
 from datetime import UTC
 from datetime import datetime
@@ -30,15 +29,11 @@ from compute_space.core.containers import stop_app_process
 from compute_space.core.git_ops import get_head_sha
 from compute_space.core.git_ops import is_dirty
 from compute_space.core.git_ops import is_github_repo_url
-from compute_space.core.git_ops import parse_repo_url
 from compute_space.core.git_ops import reset_hard
 from compute_space.core.logging import logger
 from compute_space.core.oauth import OAuthRequired
 from compute_space.core.oauth import get_oauth_token
 from compute_space.db import get_db
-
-# A `url@ref` pinned to a commit never moves, so there is nothing to update to.
-_COMMIT_REF_RE = re.compile(r"[0-9a-f]{7,40}")
 
 
 async def _pull(repo_path: str, app_name: str, repo_url: str) -> str | None:
@@ -78,13 +73,11 @@ async def auto_update_app(app_id: str, config: Config) -> AppUpdateResult:
     # A stopped app stays stopped, and one in error or mid-reload is the owner's to look at.
     if row["status"] != "running":
         return result(AppUpdateOutcome.SKIPPED, f"not running ({row['status']})")
+    # Nothing to do when the upstream has nothing newer (a commit pin never does). If that can't be told, the pull
+    # below decides.
+    if await check_for_update(row) is False:
+        return result(AppUpdateOutcome.UP_TO_DATE)
     repo_url = row["repo_url"] or ""
-    try:
-        _, ref = parse_repo_url(repo_url)
-    except ValueError as e:
-        return result(AppUpdateOutcome.SKIPPED, str(e))
-    if ref is not None and _COMMIT_REF_RE.fullmatch(ref):
-        return result(AppUpdateOutcome.SKIPPED, f"pinned to commit {ref}")
     # A manual update would discard local edits (it checks out with -f); don't do that unattended.
     if await is_dirty(Path(repo_path)):
         return result(AppUpdateOutcome.SKIPPED, "has local changes")
@@ -94,9 +87,6 @@ async def auto_update_app(app_id: str, config: Config) -> AppUpdateResult:
         return result(AppUpdateOutcome.SKIPPED, "needs the archive backend, which is not healthy")
 
     pre_sha = await get_head_sha(Path(repo_path))
-    # Nothing to pull when the upstream's newest version is the one checked out. If it can't tell, the pull decides.
-    if await check_for_update(row) is False:
-        return result(AppUpdateOutcome.UP_TO_DATE)
     pull_error = await _pull(repo_path, name, repo_url)
     if pull_error is not None:
         await reset_hard(Path(repo_path), pre_sha)

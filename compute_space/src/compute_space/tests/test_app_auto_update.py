@@ -369,7 +369,8 @@ async def test_local_changes_are_skipped(cfg: Config, tmp_path: Path, side_effec
 
 
 @pytest.mark.asyncio
-async def test_commit_pin_is_skipped(cfg: Config, tmp_path: Path, side_effects: dict[str, Any]) -> None:
+async def test_commit_pin_is_up_to_date(cfg: Config, tmp_path: Path, side_effects: dict[str, Any]) -> None:
+    # A commit never moves, so there's nothing to pull.
     app = FakeApp(cfg, tmp_path, "pinned")
     with closing(get_db()) as db:
         db.execute(
@@ -377,7 +378,7 @@ async def test_commit_pin_is_skipped(cfg: Config, tmp_path: Path, side_effects: 
         )
         db.commit()
     result = await apps_mod.auto_update_app(app.app_id, cfg)
-    assert result.outcome == AppUpdateOutcome.SKIPPED
+    assert result.outcome == AppUpdateOutcome.UP_TO_DATE
     assert side_effects["pulls"] == 0
 
 
