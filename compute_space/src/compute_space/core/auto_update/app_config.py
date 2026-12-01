@@ -39,11 +39,11 @@ class AppAutoUpdateLastRun:
 
 
 def read_app_auto_update_enabled(db: sqlite3.Connection) -> bool:
-    # Off until the owner opts in, on every instance: an app update can rebuild and restart the app.
+    # On unless the owner turns it off. Instances from before it defaulted on had the setting seeded off (v21).
     raw = get_setting(db, APP_ENABLED_KEY)
     if raw not in (None, "0", "1"):
         raise ValueError(f"invalid {APP_ENABLED_KEY} setting: {raw!r}")
-    return raw == "1"
+    return raw != "0"
 
 
 def write_app_auto_update_enabled(db: sqlite3.Connection, enabled: bool) -> None:
