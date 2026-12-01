@@ -21,6 +21,7 @@ from compute_space.config import set_active_config
 from compute_space.db import provide_db
 from compute_space.db.connection import init_db
 from compute_space.web.app import _template_globals
+from compute_space.web.routes.pages import apps as pages_apps
 from compute_space.web.routes.pages.apps import app_detail
 
 from ._litestar_helpers import auth_cookie
@@ -85,6 +86,34 @@ def test_app_detail_renders_error_row(cfg: Any) -> None:
         resp_ok = client.get("/app_detail/ok-app")
         assert resp_ok.status_code == 200
         assert '<tr id="app-error-row" hidden>' in resp_ok.text
+
+
+@pytest.mark.parametrize(("newer", "shown"), [(True, True), (False, False), (None, False)])
+def test_update_available_notice(
+    cfg: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, newer: bool | None, shown: bool
+) -> None:
+    set_active_config(cfg)
+    subprocess.run(["git", "init", "-q", str(tmp_path / "repo")], check=True)
+    subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "c"],
+        cwd=tmp_path / "repo",
+        check=True,
+    )
+    with sqlite3.connect(cfg.db_path) as conn:
+        conn.execute(
+            "INSERT INTO apps (app_id, name, version, repo_path, local_port, status) "
+            "VALUES ('upd-app-id', 'upd-app', '1.0.0', ?, 19127, 'running')",
+            (str(tmp_path / "repo"),),
+        )
+
+    async def fake_check(_row: object) -> bool | None:
+        return newer
+
+    monkeypatch.setattr(pages_apps, "check_for_update", fake_check)
+    with TestClient(app=_build_app(cfg)) as client:
+        client.cookies.update(auth_cookie(cfg))
+        page = client.get("/app_detail/upd-app").text
+    assert ("A newer version of this app is available." in page) is shown
 
 
 @pytest.mark.parametrize(

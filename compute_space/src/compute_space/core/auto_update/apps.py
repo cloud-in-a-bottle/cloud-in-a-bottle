@@ -14,6 +14,7 @@ from compute_space.core import archive_backend
 from compute_space.core.app_update import UpdateNotApplied
 from compute_space.core.app_update import check_out_update_release
 from compute_space.core.app_update import prepare_update_image
+from compute_space.core.app_update_check import check_for_update
 from compute_space.core.app_update_review import pending_update_review
 from compute_space.core.apps import app_container_log_path
 from compute_space.core.apps import app_log_path
@@ -93,6 +94,9 @@ async def auto_update_app(app_id: str, config: Config) -> AppUpdateResult:
         return result(AppUpdateOutcome.SKIPPED, "needs the archive backend, which is not healthy")
 
     pre_sha = await get_head_sha(Path(repo_path))
+    # Nothing to pull when the upstream's newest version is the one checked out. If it can't tell, the pull decides.
+    if await check_for_update(row) is False:
+        return result(AppUpdateOutcome.UP_TO_DATE)
     pull_error = await _pull(repo_path, name, repo_url)
     if pull_error is not None:
         await reset_hard(Path(repo_path), pre_sha)

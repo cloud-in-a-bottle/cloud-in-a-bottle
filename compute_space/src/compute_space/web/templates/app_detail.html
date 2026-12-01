@@ -78,6 +78,11 @@ None. All paths require Cloud in a Bottle login.
   {{ notice("Waiting for app to finish deploying. You'll be redirected automatically once it's ready.") }}
   {% endif %}
 
+  {% if update_available %}
+  {% call notice() %}A newer version of this app is available. <strong>Update &amp; Reload</strong>, under Actions,
+    installs it.{% endcall %}
+  {% endif %}
+
   {% call info_table() %}
     {#- Hand-rolled so the row carries `status-row`, which sizes the status
         word and its dot; app-detail.js keeps the classes in step. -#}
