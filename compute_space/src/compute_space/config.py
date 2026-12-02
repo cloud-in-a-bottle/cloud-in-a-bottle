@@ -102,6 +102,11 @@ class Config:
     # /api/add_app and do not need to be present on disk ahead of time.
     default_apps: list[str]
 
+    # Apps this instance was provisioned with, on top of default_apps, deployed alongside them at /setup completion
+    # (same entry forms). Set by whoever provisions the instance, e.g. hosted spaces when someone signs up to run a
+    # particular app.
+    seed_apps: list[str]
+
     # Bearer token the host that suspends this instance when it's idle presents to /api/auto-suspend-status. None (the
     # route doesn't exist) on an instance that isn't auto-suspended.
     auto_suspend_status_token: str | None = attr.ib(repr=False)
@@ -336,6 +341,7 @@ class DefaultConfig(Config):
             "https://github.com/cloud-in-a-bottle/bottled-community-chat",
         ]
     )
+    seed_apps: list[str] = attr.Factory(list)
 
 
 def load_config() -> Config:
