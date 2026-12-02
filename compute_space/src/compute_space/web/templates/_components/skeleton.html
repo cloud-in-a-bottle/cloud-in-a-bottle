@@ -1,0 +1,25 @@
+{#- Stand-ins for values a page script fills in, drawn at the size the values
+    will take, so the page doesn't move when they arrive. They are decoration,
+    hidden from screen readers: mark the region they sit in aria-busy="true"
+    until the script fills it, and say what is loading in text a screen reader
+    can reach.
+
+    skeleton() is one bar, one line of text tall, or as tall as a button or
+    select with control=true; block=true puts it on a line of its own.
+    ``width`` is any CSS length.
+
+    skeleton_text() stands in for a run of text. It sets ``sample``, typical
+    text for the slot, hidden over a bar, so it takes the room and wraps
+    where the real text will. Put it inside the element the text goes in
+    (a <code>, say), so it takes that element's face and size.
+
+    {{ skeleton("6em", control=true) }}
+    {{ skeleton_text("Last automatic update: 12/2/2026, 4:00:33 AM CST. Already up to date.") }} -#}
+{% macro skeleton(width="8em", control=false, block=false) -%}
+<span class="skeleton{% if control %} skeleton--control{% endif %}{% if block %} skeleton--block{% endif %}"
+      style="--skeleton-width: {{ width }}" aria-hidden="true"></span>
+{%- endmacro %}
+
+{% macro skeleton_text(sample) -%}
+<span class="skeleton-text" aria-hidden="true"><span>{{ sample }}</span></span>
+{%- endmacro %}
