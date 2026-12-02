@@ -18,7 +18,12 @@ SEED = ["https://github.com/cloud-in-a-bottle/bottled-calibre-web", "https://git
 
 def _render(**variables: Any) -> str:
     # The filters ansible provides that this template uses.
-    env = jinja2.Environment(loader=jinja2.FileSystemLoader(_TEMPLATES), undefined=jinja2.StrictUndefined)
+    # Escapes HTML/XML templates only: this one renders TOML, which ansible doesn't escape either.
+    env = jinja2.Environment(
+        loader=jinja2.FileSystemLoader(_TEMPLATES),
+        undefined=jinja2.StrictUndefined,
+        autoescape=jinja2.select_autoescape(enabled_extensions=("html", "xml")),
+    )
     env.filters["bool"] = lambda value: (
         value if isinstance(value, bool) else str(value).lower() in {"true", "yes", "1"}
     )
