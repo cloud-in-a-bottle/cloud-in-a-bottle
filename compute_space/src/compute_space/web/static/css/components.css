@@ -636,15 +636,15 @@ input.search__input:not(:placeholder-shown) {
 
 /* ── Skeleton ───────────────────────────────────────────────────────── */
 /* Holds the place of a value a page script fills in, at that value's size.
-   A bar is one line box tall with the fill inset inside it, so it sits in
-   running text without growing the line. Skeleton text is sample text hidden
-   over the fill, so it wraps where the real text will. Both stay
-   invisible for a moment, so a fast response replaces them before they are
-   ever seen. */
+   A bar is one line box tall with a faint, thin fill centred in it, so it
+   sits in running text without growing the line and reads as "still
+   loading" rather than as text blacked out. Skeleton text is sample text
+   hidden over the same fill, so it wraps where the real text will. Both
+   stay invisible for a moment, so a fast response replaces them before they
+   are ever seen. */
 
 .skeleton,
 .skeleton-text {
-  background: var(--interactive-active);
   animation: skeleton-appear 0s 200ms both;
 }
 
@@ -653,12 +653,16 @@ input.search__input:not(:placeholder-shown) {
   width: var(--skeleton-width, 8em);
   max-width: 100%;
   height: 1lh;
-  padding-block: 0.2em;
+  padding-block: 0.35em;
   vertical-align: top;
+  background: var(--interactive-hover);
   background-clip: content-box;
+  border-radius: var(--radius-sm);
 }
 
+/* The fill is a strip through the middle of each line, not the whole line. */
 .skeleton-text {
+  background: linear-gradient(var(--interactive-hover), var(--interactive-hover)) 0 50% / 100% 0.5em no-repeat;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
@@ -679,6 +683,7 @@ input.search__input:not(:placeholder-shown) {
   height: 28px;
   padding-block: 0;
   vertical-align: middle;
+  border-radius: var(--radius-none);
 }
 
 @media (hover: none) {
@@ -1123,7 +1128,7 @@ th.sortable:hover {
   height: 92%;
   padding: 0;
   border-radius: 50%;
-  background: radial-gradient(closest-side, transparent 63%, var(--interactive-active) 63%);
+  background: radial-gradient(closest-side, transparent 63%, var(--interactive-hover) 63%);
 }
 
 /* ── Info tip ───────────────────────────────────────────────────────── */
