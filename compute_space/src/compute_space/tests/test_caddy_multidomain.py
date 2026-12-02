@@ -239,6 +239,31 @@ async def test_reload_uses_admin_api_without_respawn(tmp_path: Path, monkeypatch
 
 
 @pytest.mark.asyncio
+async def test_run_caddy_reload_forces_reload(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # A renewed cert is written over the same paths, leaving the Caddyfile unchanged; without
+    # --force Caddy treats that as a no-op and keeps serving the old cert until it expires.
+    calls: list[tuple[object, ...]] = []
+
+    class _FinishedProc:
+        returncode = 0
+
+        async def communicate(self) -> tuple[bytes, bytes]:
+            return b"", b""
+
+    async def fake_exec(*args: object, **kwargs: object) -> _FinishedProc:
+        calls.append(args)
+        return _FinishedProc()
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
+
+    assert await caddy._run_caddy_reload(tmp_path / "Caddyfile", "unix//x.sock") == (0, b"")
+
+    assert len(calls) == 1
+    assert calls[0][:2] == ("caddy", "reload")
+    assert "--force" in calls[0]
+
+
+@pytest.mark.asyncio
 async def test_reload_falls_back_to_cold_restart_on_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     spawned: list[Path] = []
     monkeypatch.setattr(caddy, "_spawn_caddy", _spawn_recorder(spawned))
