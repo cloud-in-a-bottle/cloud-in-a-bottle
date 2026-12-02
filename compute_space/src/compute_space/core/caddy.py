@@ -186,7 +186,10 @@ _CADDY_RELOAD_TIMEOUT = 30.0
 async def _run_caddy_reload(caddyfile_path: Path, admin_addr: str) -> tuple[int, bytes]:
     """Run ``caddy reload`` against the admin endpoint, returning (returncode, stderr).  Raises
     TimeoutError — after killing the hung child, so it can't outlive the cold restart that
-    follows — if it doesn't finish in time."""
+    follows — if it doesn't finish in time.
+
+    ``--force`` is required: cert renewal rewrites the cert/key files in place, so the Caddyfile is
+    byte-identical and Caddy would otherwise skip the reload and keep serving the old cert."""
     proc = await asyncio.create_subprocess_exec(
         "caddy",
         "reload",
@@ -196,6 +199,7 @@ async def _run_caddy_reload(caddyfile_path: Path, admin_addr: str) -> tuple[int,
         "caddyfile",
         "--address",
         admin_addr,
+        "--force",
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
