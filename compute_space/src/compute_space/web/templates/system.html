@@ -6,19 +6,25 @@
 {% from "_components/info_table.html" import info_table %}
 {% from "_components/button.html" import button %}
 {% from "_components/field.html" import field %}
+{% from "_components/skeleton.html" import skeleton, skeleton_text %}
+{% from "_components/info_table.html" import info_row %}
+{#- Each chart keeps its size while it loads, so the row of charts doesn't reflow when they arrive. -#}
+{% macro chart_placeholder() -%}
+<span class="skeleton skeleton--donut" aria-hidden="true"></span><span class="visually-hidden">Loading…</span>
+{%- endmacro %}
 {% call section_head("Resource Usage") %}{% endcall %}
 <div class="usage-charts">
   <div class="usage-chart">
     <h3>Disk</h3>
-    <div id="storage-usage-chart"><span class="muted">Loading&hellip;</span></div>
+    <div id="storage-usage-chart" class="usage-chart__body" aria-busy="true">{{ chart_placeholder() }}</div>
   </div>
   <div class="usage-chart">
     <h3>CPU</h3>
-    <div id="cpu-usage-chart"><span class="muted">Loading&hellip;</span></div>
+    <div id="cpu-usage-chart" class="usage-chart__body" aria-busy="true">{{ chart_placeholder() }}</div>
   </div>
   <div class="usage-chart">
     <h3>Memory</h3>
-    <div id="mem-usage-chart"><span class="muted">Loading&hellip;</span></div>
+    <div id="mem-usage-chart" class="usage-chart__body" aria-busy="true">{{ chart_placeholder() }}</div>
   </div>
   <div class="usage-chart">
     <h3>Swap
@@ -28,19 +34,35 @@
         RAM.</p>
       {%- endcall %}
     </h3>
-    <div id="swap-usage-chart"><span class="muted">Loading&hellip;</span></div>
+    <div id="swap-usage-chart" class="usage-chart__body" aria-busy="true">{{ chart_placeholder() }}</div>
   </div>
 </div>
 
 {% call section_head("Storage") %}{% endcall %}
-{% call info_table(id="storage-table", body_id="storage-body") %}{% endcall %}
-<div id="storage-guard-row"></div>
+{#- The rows renderStorageStatus fills in, with their labels, and a button's height where it puts one. -#}
+{% set with_button %}{{ skeleton_text("3 min ago") }}<span style="float: right">{{ skeleton("6em", control=true) }}</span>{% endset %}
+{% call info_table(id="storage-table", body_id="storage-body", busy=true) %}
+  {{ info_row("Usage measured", '<span class="visually-hidden">Loading…</span>' | safe + with_button) }}
+  {{ info_row("Disk free", skeleton_text("22.3 GiB / 74.8 GiB (min 500.0 MiB required)")) }}
+  {{ info_row("Cloud in a Bottle data", skeleton_text("152.7 MiB")) }}
+  {{ info_row("Swap file", skeleton_text("0 B")) }}
+  {{ info_row("App Build Cache", with_button) }}
+  {{ info_row("Images in use", skeleton_text("4.7 GiB")) }}
+  {{ info_row("Storage guard", skeleton_text("Active")) }}
+{% endcall %}
 
 {% call section_head("Externally Open Ports") %}{% endcall %}
 <div class="table-scroll">
-<table id="ports-table">
+<table id="ports-table" aria-busy="true">
   <thead><tr><th>Port</th><th>Address</th><th>Detail</th></tr></thead>
-  <tbody id="ports-body"></tbody>
+  <tbody id="ports-body">
+    {%- for _ in range(port_rows) %}
+    <tr>
+      <td>{% if loop.first %}<span class="visually-hidden">Loading…</span>{% endif %}<code>{{ skeleton_text("443") }}</code></td>
+      <td><code>{{ skeleton_text("0.0.0.0:443") }}</code></td><td>{{ skeleton_text("HTTPS") }}</td>
+    </tr>
+    {%- endfor %}
+  </tbody>
 </table>
 </div>
 
@@ -89,7 +111,7 @@
 
 {% call section_head("Logs") %}{% endcall %}
 <pre class="log-output log-output--tall" id="cs-logs" role="region"
-     aria-label="Cloud in a Bottle logs" tabindex="0"></pre>
+     aria-label="Cloud in a Bottle logs" tabindex="0">Loading…</pre>
 
 <script id="page-config" type="application/json">
 {

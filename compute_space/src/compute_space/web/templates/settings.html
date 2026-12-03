@@ -5,6 +5,7 @@
 {% from "_components/notice.html" import notice %}
 {% from "_components/msg.html" import msg %}
 {% from "_components/empty.html" import empty %}
+{% from "_components/skeleton.html" import skeleton, skeleton_text %}
 
 {% block title_suffix %} - Settings{% endblock %}
 
@@ -74,14 +75,17 @@
   </div>
 </section>
 
-<section class="section" id="connect-imbue-section" hidden>
+{% if shape.connect_imbue_available %}
+<section class="section" id="connect-imbue-section">
   {% call section_head("Imbue account") %}{% endcall %}
   <div class="panel">
     <div class="field">
       <span>Connection</span>
       <div class="actions">
-        {{ button("Connect to Imbue", variant="primary", id="connect-imbue-btn", onclick="connectImbue()") }}
-        <span id="connect-imbue-state" class="muted">Checking&hellip;</span>
+        {{ button("Reconnect to Imbue" if shape.connect_imbue_connected else "Connect to Imbue",
+                  variant="primary", id="connect-imbue-btn", onclick="connectImbue()") }}
+        <span id="connect-imbue-state" class="muted">
+          {%- if shape.connect_imbue_connected %}Connected to Imbue.{% else %}Not connected.{% endif %}</span>
       </div>
       <p class="hint">Connect this instance to your Imbue account to enable Imbue services. Managed
         instances are connected automatically; use this if yours isn't, or to reconnect.</p>
@@ -89,6 +93,7 @@
     </div>
   </div>
 </section>
+{% endif %}
 
 <section class="section">
   {% call section_head("Software updates") %}{% endcall %}
@@ -98,7 +103,7 @@
       a fixed version. Saving starts the update immediately if it points at different code than what's
       running.{% endset %}
     {% set remote_extra %}
-      {{ notice(id="remote-channel", hidden=true) }}
+      {% call notice(id="remote-channel") %}{{ skeleton_text("Updating will fetch the latest tagged release.") }}{% endcall %}
       {% call notice(tone="warn", id="remote-channel-warning", hidden=true) %}Saving this remote will pause
         automatic updates: they only run when following tagged releases.{% endcall %}
       {{ msg(id="remote-msg", hidden=true) }}
@@ -111,10 +116,10 @@
       </div>
     {% endcall %}
 
-    <div class="field" id="prereleases-field" hidden>
+    <div class="field" id="prereleases-field">
       <label class="field field--check">
         <input type="checkbox" id="prereleases-enabled" aria-describedby="prereleases-hint"
-               onchange="savePrereleases()">
+               onchange="savePrereleases()" disabled>
         <span>Receive release-candidate updates (unstable)</span>
       </label>
       <p class="hint" id="prereleases-hint">Also update to release candidates (tags like
@@ -139,7 +144,8 @@
         remote follows tagged releases (a URL with no <code>#branch</code> or <code>@ref</code>).{% endcall %}
       <p class="hint">Installs the latest tagged release at the chosen time. Updating briefly makes the dashboard
         and apps unavailable.</p>
-      {{ notice(id="auto-update-last", hidden=true) }}
+      {% call notice(id="auto-update-last", hidden=not shape.auto_update_has_last_run) %}
+        {{- skeleton_text("Last automatic update: 12/2/2026, 4:00:33 AM CST. Already up to date.") }}{% endcall %}
       {{ msg(id="auto-update-msg", hidden=true) }}
     </div>
 
@@ -152,7 +158,14 @@
       <p class="hint" id="app-auto-update-hint">Updates each installed app to its latest version, one at a time.
         An update that adds permissions or changes an app's settings waits for you to approve it on the app's page.
         Stopped apps, apps with local changes and apps pinned to a commit are left alone.</p>
-      {{ notice(id="app-auto-update-last", hidden=true, tag="div") }}
+      {% set app_last_run = shape.app_auto_update_last_run %}
+      {% call notice(id="app-auto-update-last", hidden=app_last_run is none, tag="div") %}
+        <p>{{ skeleton_text("Last automatic app update: 12/2/2026, 4:00:20 AM. 0 updated, 4 up to date, 1 skipped.") }}</p>
+        {%- for count in ([app_last_run.needs_approval, app_last_run.failed] if app_last_run else []) if count %}
+        <p>{{ skeleton_text("Needs your approval (open the app and update it):") }}</p>
+        <ul>{% for _ in range(count) %}<li>{{ skeleton_text("app-name: approve changes to: Public paths") }}</li>{% endfor %}</ul>
+        {%- endfor %}
+      {% endcall %}
       {{ msg(id="app-auto-update-msg", hidden=true) }}
     </div>
 
@@ -160,7 +173,10 @@
 
     <div class="field">
       <span>Status</span>
-      <div id="update-status" aria-live="polite"><p class="muted">Checking for updates…</p></div>
+      <div id="update-status" aria-live="polite">
+        <p class="muted">Checking for updates…</p>
+        <div class="actions">{{ button("Check again", disabled=true) }}</div>
+      </div>
       <div id="restart-overlay" hidden>
         {% call msg(id="restart-status") %}<strong>Waiting for shutdown&hellip;</strong>{% endcall %}
       </div>
@@ -193,16 +209,25 @@
     </div>
     {{ notice(id="domain-msg", hidden=true) }}
 
-    <div class="table-scroll" id="domains-table-wrap" hidden>
+    <div class="table-scroll" id="domains-table-wrap" aria-busy="true"{% if not shape.domains_primary %} hidden{% endif %}>
       <table>
         <thead><tr>
           <th>Domain</th><th>Scheme</th><th>Type</th><th>Certificate</th>
           <th class="col-actions">Actions</th>
         </tr></thead>
-        <tbody id="domains-body"></tbody>
+        <tbody id="domains-body">
+          {%- for is_primary in shape.domains_primary %}
+          <tr>
+            <td>{% if loop.first %}<span class="visually-hidden">Loading…</span>{% endif %}
+              {{- skeleton_text("host.example.com (primary)" if is_primary else "host.example.com") }}</td>
+            <td>{{ skeleton_text("https") }}</td><td>{{ skeleton_text("Public") }}</td><td>{{ skeleton_text("Active") }}</td>
+            <td class="col-actions">{{ skeleton("1em") if is_primary else skeleton("9em", control=true) }}</td>
+          </tr>
+          {%- endfor %}
+        </tbody>
       </table>
     </div>
-    {{ empty("Loading…", id="no-domains") }}
+    {{ empty("No domains.", id="no-domains", hidden=shape.domains_primary | length > 0) }}
   </div>
 </section>
 
@@ -235,15 +260,24 @@
       </div>
     {% endcall %}
 
-    <div class="table-scroll" id="tokens-table-wrap" hidden>
+    <div class="table-scroll" id="tokens-table-wrap" aria-busy="true"{% if not shape.token_count %} hidden{% endif %}>
       <table>
         <thead><tr>
           <th>Name</th><th>Created</th><th>Expires</th><th class="col-actions">Actions</th>
         </tr></thead>
-        <tbody id="tokens-body"></tbody>
+        <tbody id="tokens-body">
+          {%- for _ in range(shape.token_count) %}
+          <tr>
+            <td>{% if loop.first %}<span class="visually-hidden">Loading…</span>{% endif %}
+              {{- skeleton_text("token-abc123") }}</td>
+            <td>{{ skeleton_text("2026-10-13 17:54:50") }}</td><td>{{ skeleton_text("Never") }}</td>
+            <td class="col-actions">{{ skeleton("28px", control=true) }}</td>
+          </tr>
+          {%- endfor %}
+        </tbody>
       </table>
     </div>
-    {{ empty("No API tokens.", id="no-tokens") }}
+    {{ empty("No API tokens.", id="no-tokens", hidden=shape.token_count > 0) }}
   </div>
 </section>
 
@@ -255,8 +289,35 @@
       by <strong>local disk</strong> on this instance. Configure an <strong>S3</strong> backend for
       durable, elastic object storage &mdash; any existing local archive data is migrated into the
       bucket when you do.</p>
-    <div id="archive-backend-status">
-      <div class="muted">Loading&hellip;</div>
+    <div id="archive-backend-status" aria-busy="true">
+      {#- Samples about as long as what renderArchiveBackend puts in each row. #}
+      {%- set archive_rows = {
+            "s3": [("Backend", "S3 (JuiceFS)", false), ("S3 bucket", "my-bucket/prefix (us-east-1)", true),
+                   ("Access key", "AKIA…", true), ("Host path", "/home/host/.openhost/app_archive", true),
+                   ("Metadata DB", "/home/host/.openhost/juicefs/state/meta.db (must back up to survive disk loss)", true),
+                   ("Latest meta dump", "2026-12-02T10:00:00Z (24 listed, hourly default interval)", true)],
+            "local": [("Backend", "Local disk (JuiceFS)", false),
+                      ("Host path", "/home/host/.openhost/local_compute_space/app_archive", true),
+                      ("Durability", "Local disk only The archive is a JuiceFS volume whose objects live only on this "
+                       "instance's local disk. The bundled backup app excludes this data. Configure S3 below to store "
+                       "archive objects off the instance; recovery also requires JuiceFS metadata.", false)],
+          }.get(shape.archive_backend, [("Backend", "Not configured", false)]) %}
+      <table class="form-table">
+        <tbody>
+          {%- for label, sample, in_code in archive_rows %}
+          <tr><th>{{ label }}</th><td>
+            {%- if loop.first %}<span class="visually-hidden">Loading…</span>{% endif %}
+            {%- if in_code %}<code>{{ skeleton_text(sample) }}</code>{% else %}{{ skeleton_text(sample) }}{% endif -%}
+          </td></tr>
+          {%- endfor %}
+        </tbody>
+      </table>
+      {%- if shape.archive_backend == "s3" %}
+      <p class="desc">{{ skeleton_text("Experimental: the S3 archive backend is best-effort durable. Filename-to-S3-chunk "
+        "mappings live in a SQLite metadata DB on this zone's local disk; recovery after the local disk is wiped "
+        "requires the latest meta dump in S3 plus a manual juicefs load.") }}</p>
+      {%- endif %}
+      <div class="action-bar">{{ skeleton("12em", control=true) }}</div>
     </div>
   </div>
 </section>
@@ -268,8 +329,20 @@
       used by default. Consumer apps that don't pin a specific provider get the default; with no
       default set, Cloud in a Bottle's own implementation serves the service if it has one, and
       otherwise the app that has provided it the longest.</p>
-    <div id="services-status">
-      <div class="muted">Loading&hellip;</div>
+    <div id="services-status" aria-busy="true">
+      <div class="table-scroll"><table>
+        <thead><tr><th>Service</th><th>Default provider</th><th></th></tr></thead>
+        <tbody>
+          {%- for service_url in shape.service_urls %}
+          <tr>
+            <td><code>{{ service_url }}</code></td>
+            <td>{% if loop.first %}<span class="visually-hidden">Loading…</span>{% endif %}
+              {{- skeleton("15em", control=true) }}</td>
+            <td>{{ skeleton("4em", control=true) }}</td>
+          </tr>
+          {%- endfor %}
+        </tbody>
+      </table></div>
     </div>
   </div>
 </section>
@@ -317,6 +390,5 @@
 <script src="{{ static_url('js/domains.js') }}"></script>
 <script src="{{ static_url('js/settings.js') }}"></script>
 <script src="{{ static_url('js/theme.js') }}"></script>
-<script src="{{ static_url('js/services.js') }}"></script>
 <script src="{{ static_url('js/services.js') }}"></script>
 {% endblock %}

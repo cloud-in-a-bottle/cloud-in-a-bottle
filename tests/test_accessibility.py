@@ -94,18 +94,14 @@ def _scan_page(page: Page, axe: Axe, base_url: str, path: str) -> list[str]:
 
     if path == "/settings":
         page.wait_for_function(
-            """() => !document.getElementById('archive-backend-status').textContent.trim().startsWith('Loading')
+            """() => !document.querySelector('[aria-busy="true"], .skeleton')
               && document.querySelector('select[data-service="github.com/example/a11y"]')
               && document.getElementById('ssh-status').textContent.trim()"""
         )
     elif path == "/system/":
         page.wait_for_function(
-            """() => ['storage-usage-chart', 'cpu-usage-chart', 'mem-usage-chart',
-                       'swap-usage-chart', 'storage-body', 'ports-body', 'cs-logs']
-              .every(id => {
-                const text = document.getElementById(id).textContent.trim();
-                return text && !text.startsWith('Loading');
-              })"""
+            """() => !document.querySelector('[aria-busy="true"], .skeleton')
+              && !document.getElementById('cs-logs').textContent.startsWith('Loading')"""
         )
     elif path == "/diagnostics/":
         page.wait_for_function("() => !document.getElementById('diag-json').textContent.startsWith('Loading')")

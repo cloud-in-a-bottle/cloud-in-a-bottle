@@ -13,6 +13,7 @@ function loadTokens() {
       var tbody = document.getElementById('tokens-body');
       var wrap = document.getElementById('tokens-table-wrap');
       var noTokens = document.getElementById('no-tokens');
+      wrap.removeAttribute('aria-busy');
       if (!tokens.length) { wrap.hidden = true; noTokens.hidden = false; return; }
       wrap.hidden = false;
       noTokens.hidden = true;
@@ -28,6 +29,13 @@ function loadTokens() {
           dom.el('td', {class: 'col-actions'}, deleteTokenButton(t)),
         ]);
       }));
+    })
+    .catch(function() {
+      var wrap = document.getElementById('tokens-table-wrap');
+      if (!wrap.hasAttribute('aria-busy')) return;
+      wrap.removeAttribute('aria-busy');
+      dom.replace(document.getElementById('tokens-body'), dom.el('tr', null,
+        dom.el('td', {colspan: 4, class: 'msg msg--error', text: 'Could not load tokens. Reload the page to retry.'})));
     });
 }
 

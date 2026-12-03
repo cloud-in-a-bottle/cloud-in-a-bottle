@@ -37,6 +37,7 @@ function renderServices(providers) {
     if (p.is_default) defaultByService[p.service_url] = p.app_id;
   });
 
+  el.removeAttribute('aria-busy');
   var serviceUrls = Object.keys(byService).sort();
   if (serviceUrls.length === 0) {
     el.innerHTML = '<p class="muted">No services are registered. Services appear here once an installed '
@@ -114,6 +115,7 @@ function loadServices() {
     })
     .then(renderServices)
     .catch(function(err) {
+      if (el) el.removeAttribute('aria-busy');
       if (el) dom.replace(el, dom.notice([dom.el('strong', {text: 'Services unavailable.'}), ' ', String(err)], 'error'));
     });
 }

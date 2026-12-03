@@ -30,7 +30,10 @@ function renderUpdateStatus(text, tone, detail, buttons) {
 // can react to it, or null when the check itself failed.
 async function checkForUpdates() {
   clearError();
-  renderUpdateStatus('Checking for updates\u2026');
+  // Keeps the button row the result will have, so the panel holds its height while the check runs.
+  const pending = updateButton('Check again');
+  pending.disabled = true;
+  renderUpdateStatus('Checking for updates\u2026', null, null, [pending]);
 
   try {
     const resp = await fetch('/api/settings/update');
@@ -179,7 +182,7 @@ function renderRemoteChannel() {
   const warning = document.getElementById('remote-channel-warning');
   const value = input.value.trim();
   if (!value) {
-    channel.hidden = true;
+    dom.hideMessage(channel);
     warning.hidden = true;
     btn.disabled = true;
     return;
@@ -217,6 +220,8 @@ async function loadRemote() {
     renderAutoUpdate();
   } catch (e) {
     input.placeholder = '';
+    dom.hideMessage(document.getElementById('remote-channel'));
+    document.getElementById('prereleases-field').hidden = true;
     const msg = document.getElementById('remote-msg');
     dom.setMessage(msg, 'Failed to load current remote. Reload the page to retry.', 'error');
   }
@@ -280,6 +285,7 @@ function renderPrereleases() {
   if (savedChannel === null) return;
   document.getElementById('prereleases-field').hidden = savedChannel !== 'tags';
   document.getElementById('prereleases-enabled').checked = savedPrereleases;
+  document.getElementById('prereleases-enabled').disabled = false;
   document.getElementById('prereleases-enabled').indeterminate = Boolean(savedPrereleasesError);
   const msg = document.getElementById('prereleases-msg');
   if (savedPrereleasesError) {
@@ -369,7 +375,12 @@ function renderAutoUpdate() {
   zone.disabled = time.disabled;
   document.getElementById('auto-update-paused').hidden = !paused;
   document.getElementById('auto-update-row').classList.toggle('field-row--disabled', paused && !appsOn);
+  renderAutoUpdateLastRun();
+}
 
+// Separate from renderAutoUpdate, which waits for the remote too: the last run only needs the auto-update settings.
+function renderAutoUpdateLastRun() {
+  if (autoUpdate === null) return;
   const last = document.getElementById('auto-update-last');
   if (autoUpdate.last_run_at) {
     const at = new Date(autoUpdate.last_run_at);
@@ -382,7 +393,7 @@ function renderAutoUpdate() {
     last.textContent = 'Last automatic update: ' + when + '. ' + autoUpdate.last_run_message;
     last.hidden = false;
   } else {
-    last.hidden = true;
+    dom.hideMessage(last);
   }
 }
 
@@ -392,8 +403,10 @@ async function loadAutoUpdate() {
     if (!resp.ok) throw new Error('failed to load');
     autoUpdate = await resp.json();
     renderAutoUpdate();
+    renderAutoUpdateLastRun();
     renderRemoteChannel();
   } catch (e) {
+    dom.hideMessage(document.getElementById('auto-update-last'));
     const msg = document.getElementById('auto-update-msg');
     dom.setMessage(msg, 'Failed to load automatic update settings. Reload the page to retry.', 'error');
   }
@@ -406,7 +419,7 @@ function renderAppAutoUpdate() {
   enabled.disabled = false;
   const last = document.getElementById('app-auto-update-last');
   if (!appAutoUpdate.last_run_at) {
-    last.hidden = true;
+    dom.hideMessage(last);
     return;
   }
   const results = appAutoUpdate.last_run_results;
@@ -436,6 +449,7 @@ async function loadAppAutoUpdate() {
     renderAppAutoUpdate();
     renderAutoUpdate();
   } catch (e) {
+    dom.hideMessage(document.getElementById('app-auto-update-last'));
     const msg = document.getElementById('app-auto-update-msg');
     dom.setMessage(msg, 'Failed to load automatic app update settings. Reload the page to retry.', 'error');
   }
@@ -784,6 +798,7 @@ function renderArchiveBackend(state) {
     configureBtn = '<div class="action-bar"><button class="btn" id="archive-backend-configure-btn">Migrate to a new bucket…</button></div>';
   }
 
+  el.removeAttribute('aria-busy');
   el.innerHTML = '<table id="archive-backend-table" class="form-table"><tbody>' + rows + '</tbody></table>'
     + experimentalNote
     + configureBtn
@@ -933,6 +948,7 @@ function loadArchiveBackend() {
     .catch(function(err) {
       var el = document.getElementById('archive-backend-status');
       if (el) {
+        el.removeAttribute('aria-busy');
         dom.replace(el, dom.notice([
           dom.el('strong', {text: 'Archive backend status unavailable.'}), ' ', String(err),
         ], 'error'));
@@ -941,29 +957,6 @@ function loadArchiveBackend() {
 }
 
 // --- Connect to Imbue -------------------------------------------------------
-
-async function loadConnectImbueStatus() {
-  const section = document.getElementById('connect-imbue-section');
-  const state = document.getElementById('connect-imbue-state');
-  const btn = document.getElementById('connect-imbue-btn');
-  try {
-    const resp = await fetch('/api/settings/connect-imbue/status');
-    if (!resp.ok) return;  // feature not present; leave the section hidden
-    const data = await resp.json();
-    if (!data.available) return;  // no Imbue URL configured
-    section.hidden = false;
-    if (data.connected) {
-      state.textContent = 'Connected to Imbue.';
-      btn.textContent = 'Reconnect to Imbue';
-    } else {
-      state.textContent = 'Not connected.';
-      btn.textContent = 'Connect to Imbue';
-    }
-    btn.hidden = false;
-  } catch (e) {
-    // Non-fatal: the section just stays hidden.
-  }
-}
 
 async function connectImbue() {
   clearError();
@@ -1008,4 +1001,3 @@ checkForUpdates();
 updateSshStatus();
 setInterval(updateSshStatus, 5000);
 loadArchiveBackend();
-loadConnectImbueStatus();

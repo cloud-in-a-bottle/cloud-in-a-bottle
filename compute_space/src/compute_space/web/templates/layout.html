@@ -17,6 +17,11 @@
   <meta name="robots" content="noindex">
   <title>{% if display_name %}{{ display_name }}'s personal compute space{% else %}Cloud in a Bottle{% endif %}{% block title_suffix %}{% endblock %}</title>
   <link rel="icon" type="image/svg+xml" href="{{ static_url('img/favicon.svg') }}">
+  {#- The Latin faces every page sets text in. Fetched up front so they are usually in by first paint: swapping
+      them in later changes line heights and moves the page. The URLs match fonts.css exactly, or the preload is
+      a wasted second download. #}
+  <link rel="preload" href="/static/fonts/inter-5.3.0/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/inter-5.3.0/inter-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ static_url('css/fonts.css') }}">
   <link rel="stylesheet" href="{{ static_url('css/tokens.css') }}">
   <link rel="stylesheet" href="{{ static_url('css/themes.css') }}">
