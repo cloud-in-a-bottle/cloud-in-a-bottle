@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import os
-import re
 from contextlib import closing
 from datetime import UTC
 from datetime import datetime
@@ -14,6 +13,8 @@ from compute_space.core import archive_backend
 from compute_space.core.app_update import UpdateNotApplied
 from compute_space.core.app_update import check_out_update_release
 from compute_space.core.app_update import prepare_update_image
+from compute_space.core.app_update_check import UpdateCheckError
+from compute_space.core.app_update_check import check_for_update
 from compute_space.core.app_update_review import pending_update_review
 from compute_space.core.apps import app_container_log_path
 from compute_space.core.apps import app_log_path
@@ -29,15 +30,11 @@ from compute_space.core.containers import stop_app_process
 from compute_space.core.git_ops import get_head_sha
 from compute_space.core.git_ops import is_dirty
 from compute_space.core.git_ops import is_github_repo_url
-from compute_space.core.git_ops import parse_repo_url
 from compute_space.core.git_ops import reset_hard
 from compute_space.core.logging import logger
 from compute_space.core.oauth import OAuthRequired
 from compute_space.core.oauth import get_oauth_token
 from compute_space.db import get_db
-
-# A `url@ref` pinned to a commit never moves, so there is nothing to update to.
-_COMMIT_REF_RE = re.compile(r"[0-9a-f]{7,40}")
 
 
 async def _pull(repo_path: str, app_name: str, repo_url: str) -> str | None:
@@ -77,13 +74,12 @@ async def auto_update_app(app_id: str, config: Config) -> AppUpdateResult:
     # A stopped app stays stopped, and one in error or mid-reload is the owner's to look at.
     if row["status"] != "running":
         return result(AppUpdateOutcome.SKIPPED, f"not running ({row['status']})")
-    repo_url = row["repo_url"] or ""
     try:
-        _, ref = parse_repo_url(repo_url)
-    except ValueError as e:
-        return result(AppUpdateOutcome.SKIPPED, str(e))
-    if ref is not None and _COMMIT_REF_RE.fullmatch(ref):
-        return result(AppUpdateOutcome.SKIPPED, f"pinned to commit {ref}")
+        if not (await check_for_update(row)).update_available:
+            return result(AppUpdateOutcome.UP_TO_DATE)
+    except UpdateCheckError as e:
+        return result(AppUpdateOutcome.FAILED, f"could not check for updates: {e}")
+    repo_url = row["repo_url"] or ""
     # A manual update would discard local edits (it checks out with -f); don't do that unattended.
     if await is_dirty(Path(repo_path)):
         return result(AppUpdateOutcome.SKIPPED, "has local changes")

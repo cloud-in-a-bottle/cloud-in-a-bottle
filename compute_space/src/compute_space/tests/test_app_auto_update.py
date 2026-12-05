@@ -93,6 +93,9 @@ class FakeApp:
         self.v2 = _commit_manifest(self.repo, name, "1.1.0", v2_extra)
         # Stands in for the remote's newest commit, which the fake pull checks out.
         _git(self.repo, "tag", "upstream", self.v2)
+        # And the remote itself, at v2, which the update check lists.
+        _git(tmp_path, "clone", "-q", str(self.repo), str(tmp_path / f"{name}-upstream"))
+        _git(self.repo, "remote", "add", "origin", str(tmp_path / f"{name}-upstream"))
         _git(self.repo, "reset", "-q", "--hard", self.v1)
         self.app_id = new_app_id()
         self.repo_url = f"https://github.com/x/{name}@main"
@@ -292,7 +295,8 @@ async def test_local_changes_are_skipped(cfg: Config, tmp_path: Path, side_effec
 
 
 @pytest.mark.asyncio
-async def test_commit_pin_is_skipped(cfg: Config, tmp_path: Path, side_effects: dict[str, Any]) -> None:
+async def test_commit_pin_is_up_to_date(cfg: Config, tmp_path: Path, side_effects: dict[str, Any]) -> None:
+    # A commit never moves, so there's nothing to pull.
     app = FakeApp(cfg, tmp_path, "pinned")
     with closing(get_db()) as db:
         db.execute(
@@ -300,7 +304,7 @@ async def test_commit_pin_is_skipped(cfg: Config, tmp_path: Path, side_effects: 
         )
         db.commit()
     result = await apps_mod.auto_update_app(app.app_id, cfg)
-    assert result.outcome == AppUpdateOutcome.SKIPPED
+    assert result.outcome == AppUpdateOutcome.UP_TO_DATE
     assert side_effects["pulls"] == 0
 
 
