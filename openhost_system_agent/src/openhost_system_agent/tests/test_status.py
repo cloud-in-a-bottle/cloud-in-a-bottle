@@ -5,8 +5,10 @@ from pathlib import Path
 
 import pytest
 
+import openhost_system_agent.cli as cli
 import openhost_system_agent.status as status_mod
 from openhost_system_agent.migrations.base import SystemMigration
+from openhost_system_agent.protocol import MigrationStatus
 from openhost_system_agent.status import get_migration_status
 
 
@@ -89,3 +91,16 @@ def test_malformed_lines_are_skipped(tmp_path: Path, monkeypatch: pytest.MonkeyP
     migrations.write_text('not json\n{"version": 1, "success": true, "error": null}\n\n')
     result = get_migration_status(str(migrations))
     assert result.ok is True
+
+
+@pytest.mark.parametrize("pending", [True, False])
+def test_status_command_reports_a_pending_reboot(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], pending: bool
+) -> None:
+    ok = MigrationStatus(ok=True, reason="", message="ok", current_host_version=1, expected_version=1)
+    monkeypatch.setattr(cli, "get_migration_status", lambda: ok)
+    monkeypatch.setattr(cli, "reboot_pending", lambda: pending)
+    cli.StatusCmd()()
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is True
+    assert out["reboot_pending"] is pending

@@ -40,8 +40,8 @@ from pathlib import Path
 from openhost_system_agent.detach import start_openhost
 from openhost_system_agent.git_commands import git_command
 from openhost_system_agent.migrations.runner import apply_system_migrations
-from openhost_system_agent.reboot import get_reboot_status
 from openhost_system_agent.reboot import reboot_host
+from openhost_system_agent.reboot import reboot_pending
 from openhost_system_agent.reclaim import reclaim_host_ownership
 from openhost_system_agent.release_tags import RC_TAG as _RC_TAG
 from openhost_system_agent.release_tags import RELEASE_TAG as _RELEASE_TAG
@@ -227,33 +227,23 @@ def _apply(project: str) -> None:
         os.execv(sys.executable, [sys.executable, str(Path(__file__).resolve())])
 
     # openhost is already down, so this is the cheapest moment for a reboot that
-    # installed updates are waiting on; openhost starts again on boot.
-    if _reboot_if_pending():
-        return
+    # installed updates are waiting on; openhost starts again on boot. Like the
+    # restart's, this record is not terminal: the next compute_space appends "done".
+    if reboot_pending():
+        progress.record(
+            progress.Phase.RESTARTING, "Update complete. Rebooting to finish installing system updates\u2026"
+        )
+        try:
+            reboot_host()
+            return
+        except (OSError, subprocess.SubprocessError) as e:
+            print(f"could not reboot, starting openhost instead: {e}", file=sys.stderr)
 
     # NOT terminal (see Phase.RESTARTING): only the freshly booted compute_space
     # appends "done", so the page can't finish against the about-to-die instance.
     progress.record(progress.Phase.RESTARTING, "Update complete. Starting\u2026")
 
     start_openhost()
-
-
-def _reboot_if_pending() -> bool:
-    """Reboot the host if installed updates are waiting on one. True once the reboot is underway."""
-    try:
-        reboot = get_reboot_status()
-    except Exception as e:
-        # A broken check must not fail an update that has otherwise finished.
-        print(f"could not check whether a reboot is needed: {e}", file=sys.stderr)
-        return False
-    if not reboot.pending:
-        if reboot.required:
-            print(f"not rebooting: {reboot.message}", file=sys.stderr)
-        return False
-    print(f"rebooting instead of restarting openhost: {reboot.message}")
-    # Not terminal either: the compute_space that boots next appends "done".
-    progress.record(progress.Phase.RESTARTING, "Update complete. Rebooting to finish installing system updates\u2026")
-    return reboot_host()
 
 
 def main() -> None:

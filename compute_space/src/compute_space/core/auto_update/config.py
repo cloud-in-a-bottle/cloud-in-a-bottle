@@ -62,14 +62,12 @@ _OUTCOME_MESSAGES = {
 class AutoUpdateLastRun:
     at: datetime
     outcome: AutoUpdateOutcome
-    # What went wrong, for FAILED. For STARTED, what the update does when it isn't the usual one.
+    # What went wrong, for FAILED.
     detail: str | None = None
 
     def describe(self) -> str:
         if self.outcome == AutoUpdateOutcome.FAILED and self.detail:
             return f"Failed: {self.detail}"
-        if self.outcome == AutoUpdateOutcome.STARTED and self.detail:
-            return self.detail
         return _OUTCOME_MESSAGES[self.outcome]
 
 

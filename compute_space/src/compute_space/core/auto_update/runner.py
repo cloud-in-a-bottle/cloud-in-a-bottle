@@ -25,7 +25,6 @@ from compute_space.core.system_agent.client import apply_lock
 from compute_space.core.system_agent.client import system_agent_apply
 from compute_space.core.system_agent.client import system_agent_fetch
 from compute_space.core.system_agent.client import system_agent_get_remote
-from compute_space.core.system_agent.client import system_agent_reboot_status
 from compute_space.core.system_agent.client import system_agent_status
 from compute_space.db import get_db
 from openhost_system_agent.protocol import UpdateChannel
@@ -50,8 +49,8 @@ def _record(run: AutoUpdateLastRun) -> None:
         record_last_run(db, run)
 
 
-async def _check_if_update_possible(now: datetime) -> AutoUpdateLastRun:
-    """The outcome of this scheduled run: STARTED to go ahead with the update, anything else to stop here."""
+async def _check_if_update_possible(now: datetime) -> AutoUpdateLastRun | None:
+    """The outcome that stops this scheduled run from updating, or None to go ahead."""
     remote = await system_agent_get_remote()
     if remote.channel != UpdateChannel.TAGS:
         return AutoUpdateLastRun(at=now, outcome=AutoUpdateOutcome.NOT_ON_TAGS)
@@ -61,31 +60,24 @@ async def _check_if_update_possible(now: datetime) -> AutoUpdateLastRun:
     status = await system_agent_status()
     if not status.ok and status.reason != "behind":
         return AutoUpdateLastRun(at=now, outcome=AutoUpdateOutcome.FAILED, detail=status.message)
-    # A "behind" host has system migrations pending, which the update applies.
-    if fetch.state == "UP_TO_DATE" and status.ok:
-        # With nothing else to apply, the walk still runs when installed updates need a reboot: it ends by rebooting.
-        reboot = await system_agent_reboot_status()
-        if not reboot.pending:
-            return AutoUpdateLastRun(at=now, outcome=AutoUpdateOutcome.UP_TO_DATE)
-        return AutoUpdateLastRun(
-            at=now,
-            outcome=AutoUpdateOutcome.STARTED,
-            detail="Started an update to reboot and finish installing system updates.",
-        )
-    return AutoUpdateLastRun(at=now, outcome=AutoUpdateOutcome.STARTED)
+    # A "behind" host has system migrations pending, which the update applies. With nothing else to apply, it still
+    # runs when installed updates are waiting on a reboot: the walk ends by rebooting.
+    if fetch.state == "UP_TO_DATE" and status.ok and not status.reboot_pending:
+        return AutoUpdateLastRun(at=now, outcome=AutoUpdateOutcome.UP_TO_DATE)
+    return None
 
 
 async def run_auto_update() -> None:
     now = datetime.now(UTC)
     try:
-        run = await _check_if_update_possible(now)
+        invalid_outcome = await _check_if_update_possible(now)
     except SystemAgentError as e:
         _record(
             AutoUpdateLastRun(at=now, outcome=AutoUpdateOutcome.FAILED, detail=f"could not check for updates: {e}")
         )
         return
-    if run.outcome != AutoUpdateOutcome.STARTED:
-        _record(run)
+    if invalid_outcome is not None:
+        _record(invalid_outcome)
         return
 
     if apply_lock.locked():
@@ -93,7 +85,7 @@ async def run_auto_update() -> None:
         return
     # The apply stops this process, so there is no later point to record how the update went. Record that it started;
     # the update progress log has the rest. Done before taking the lock so a failed write can't leave it held.
-    _record(run)
+    _record(AutoUpdateLastRun(at=now, outcome=AutoUpdateOutcome.STARTED))
     # Held for the rest of this process's life once the walk is launched: the apply stops openhost moments later, so
     # releasing early would only let a Settings click race the walk. system_agent_apply releases it if no walk starts.
     await apply_lock.acquire()

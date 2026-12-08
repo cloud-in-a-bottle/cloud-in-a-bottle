@@ -16,7 +16,6 @@ from openhost_system_agent.detach import APPLY_UNIT
 from openhost_system_agent.protocol import DiffResult
 from openhost_system_agent.protocol import FetchResult
 from openhost_system_agent.protocol import MigrationStatus
-from openhost_system_agent.protocol import RebootStatus
 from openhost_system_agent.protocol import RemoteInfo
 from openhost_system_agent.updater.paths import DATA_DIR_ENV
 
@@ -264,11 +263,6 @@ def system_agent_get_remote() -> RemoteInfo:
 @async_wrap
 def system_agent_status() -> MigrationStatus:
     return _call_system_agent_sync(MigrationStatus, "status")
-
-
-@async_wrap
-def system_agent_reboot_status() -> RebootStatus:
-    return _call_system_agent_sync(RebootStatus, "reboot-status", timeout=120)
 
 
 @async_wrap

@@ -18,7 +18,6 @@ from unittest.mock import patch
 import pytest
 
 import openhost_system_agent.apply_after_checkout as aac
-from openhost_system_agent.protocol import RebootStatus
 from openhost_system_agent.updater import paths as updater_paths
 from openhost_system_agent.updater import progress as updater_progress
 
@@ -36,7 +35,7 @@ _GIT_ENV = {
 @pytest.fixture(autouse=True)
 def _no_reboot_needed(monkeypatch: pytest.MonkeyPatch) -> None:
     # Never let a test read this machine's own reboot flag and reboot it.
-    monkeypatch.setattr(aac, "get_reboot_status", lambda: RebootStatus(required=False, pending=False, message="none"))
+    monkeypatch.setattr(aac, "reboot_pending", lambda: False)
     monkeypatch.setattr(aac, "reboot_host", lambda: pytest.fail("reboot_host called"))
 
 
@@ -374,23 +373,19 @@ def progress_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
-def _finish_walk(monkeypatch: pytest.MonkeyPatch, status: RebootStatus | Exception, reboots: bool = True) -> list[str]:
+def _finish_walk(monkeypatch: pytest.MonkeyPatch, pending: bool, refusal: Exception | None = None) -> list[str]:
     """Run a walk that is already on its destination, returning how it ended."""
     ended: list[str] = []
 
-    def _status() -> RebootStatus:
-        if isinstance(status, Exception):
-            raise status
-        return status
-
-    def _reboot() -> bool:
+    def _reboot() -> None:
         ended.append("reboot")
-        return reboots
+        if refusal is not None:
+            raise refusal
 
     def _ok(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
         return subprocess.CompletedProcess(args=[], returncode=0)
 
-    monkeypatch.setattr(aac, "get_reboot_status", _status)
+    monkeypatch.setattr(aac, "reboot_pending", lambda: pending)
     monkeypatch.setattr(aac, "reboot_host", _reboot)
     with (
         patch.object(aac, "_ensure_repo_trusted"),
@@ -408,7 +403,7 @@ def test_main_records_restarting_not_done(progress_dir: Path, monkeypatch: pytes
     # The pre-start record must be the NON-terminal "restarting": the terminal
     # "done" is appended by the freshly booted compute_space, so the /updating
     # page can't finish against the old instance right before it dies.
-    assert _finish_walk(monkeypatch, RebootStatus(required=False, pending=False, message="none")) == ["start"]
+    assert _finish_walk(monkeypatch, pending=False) == ["start"]
 
     entries = updater_progress.read_entries()
     assert entries, "expected progress entries"
@@ -435,28 +430,14 @@ def test_main_records_failed_on_unhandled_error(progress_dir: Path) -> None:
 def test_walk_reboots_instead_of_restarting_when_updates_need_it(
     progress_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    ended = _finish_walk(
-        monkeypatch, RebootStatus(required=True, pending=True, message="kernel", packages=["linux-base"])
-    )
-    assert ended == ["reboot"]
+    assert _finish_walk(monkeypatch, pending=True) == ["reboot"]
     entries = updater_progress.read_entries()
     # Still the non-terminal "restarting": the compute_space that boots next appends "done".
     assert entries[-1]["phase"] == updater_progress.Phase.RESTARTING
     assert "Rebooting" in str(entries[-1]["message"])
 
 
-def test_walk_restarts_when_the_reboot_is_held(progress_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert _finish_walk(
-        monkeypatch, RebootStatus(required=True, pending=False, message="held", packages=["linux-base"])
-    ) == ["start"]
-
-
 def test_walk_restarts_when_the_reboot_is_refused(progress_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    ended = _finish_walk(monkeypatch, RebootStatus(required=True, pending=True, message="kernel"), reboots=False)
-    assert ended == ["reboot", "start"]
+    refusal = subprocess.CalledProcessError(1, ["systemctl"], "", "refused")
+    assert _finish_walk(monkeypatch, pending=True, refusal=refusal) == ["reboot", "start"]
     assert updater_progress.read_entries()[-1]["message"] == "Update complete. Starting\u2026"
-
-
-def test_broken_reboot_check_does_not_fail_the_update(progress_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert _finish_walk(monkeypatch, subprocess.TimeoutExpired(["dpkg", "--audit"], 60)) == ["start"]
-    assert updater_progress.read_entries()[-1]["phase"] == updater_progress.Phase.RESTARTING

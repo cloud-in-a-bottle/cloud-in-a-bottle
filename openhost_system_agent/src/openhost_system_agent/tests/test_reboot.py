@@ -1,178 +1,90 @@
 from __future__ import annotations
 
-import datetime
 import fcntl
-import os
 import subprocess
 from pathlib import Path
 
 import pytest
 
 from openhost_system_agent import reboot
-from openhost_system_agent.updater import paths as updater_paths
 
 
 class _Host:
-    """Stands in for systemd and dpkg, recording what was run."""
+    """Stands in for dpkg and systemctl, recording what was run."""
 
     def __init__(self) -> None:
-        self.apt_running = False
         self.audit = ""
+        self.dpkg_missing = False
         self.reboot_returncode = 0
         self.calls: list[list[str]] = []
 
-    def units_running(self, *units: str) -> bool:
-        assert units == reboot._APT_UNITS
-        return self.apt_running
-
-    def run(self, cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+    def run(self, cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
         self.calls.append(cmd)
         if cmd == ["dpkg", "--audit"]:
+            if self.dpkg_missing:
+                raise FileNotFoundError("dpkg")
             return subprocess.CompletedProcess(cmd, 0, stdout=self.audit, stderr="")
-        if cmd == ["systemctl", "reboot"]:
-            return subprocess.CompletedProcess(cmd, self.reboot_returncode, stdout="", stderr="refused")
+        if cmd[:2] == ["systemctl", "start"]:
+            if self.reboot_returncode and kwargs.get("check"):
+                raise subprocess.CalledProcessError(self.reboot_returncode, cmd, "", "refused")
+            return subprocess.CompletedProcess(cmd, self.reboot_returncode, stdout="", stderr="")
         raise AssertionError(f"unexpected command {cmd}")
-
-    @property
-    def rebooted(self) -> bool:
-        return ["systemctl", "reboot"] in self.calls
-
-
-class _ShutDown(Exception):
-    """The shutdown stopping the walk while it waits."""
-
-
-def _shut_down(_seconds: float) -> None:
-    raise _ShutDown
 
 
 @pytest.fixture
 def host(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Host:
-    monkeypatch.setenv(updater_paths.DATA_DIR_ENV, str(tmp_path / "data"))
     monkeypatch.setattr(reboot, "REBOOT_REQUIRED_PATH", tmp_path / "reboot-required")
-    monkeypatch.setattr(reboot, "REBOOT_REQUIRED_PKGS_PATH", tmp_path / "reboot-required.pkgs")
-    fake = _Host()
-    monkeypatch.setattr("openhost_system_agent.reboot.subprocess.run", fake.run)
-    monkeypatch.setattr(reboot, "any_unit_running", fake.units_running)
-    monkeypatch.setattr("openhost_system_agent.reboot.time.sleep", _shut_down)
     lock = tmp_path / "lock-frontend"
     lock.write_text("")
     monkeypatch.setattr(reboot, "_DPKG_LOCKS", (lock, tmp_path / "missing-lock"))
+    fake = _Host()
+    monkeypatch.setattr("openhost_system_agent.reboot.subprocess.run", fake.run)
     return fake
 
 
-def _record_reboot_at(at: datetime.datetime) -> None:
-    path = reboot._last_reboot_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(at.isoformat())
-
-
-def _require_reboot(*packages: str) -> None:
+def _require_reboot() -> None:
     reboot.REBOOT_REQUIRED_PATH.write_text("*** System restart required ***\n")
-    if packages:
-        reboot.REBOOT_REQUIRED_PKGS_PATH.write_text("".join(f"{p}\n" for p in packages))
 
 
 def test_no_flag_means_no_reboot(host: _Host) -> None:
-    status = reboot.get_reboot_status()
-    assert not status.required and not status.pending
+    assert not reboot.reboot_pending()
     # Nothing on the host is consulted when no package asked for a reboot.
     assert host.calls == []
 
 
 def test_flag_makes_a_reboot_pending(host: _Host) -> None:
-    _require_reboot("linux-image-6.8.0-90-generic", "linux-base", "linux-image-6.8.0-90-generic")
-    status = reboot.get_reboot_status()
-    assert status.pending
-    assert status.packages == ["linux-base", "linux-image-6.8.0-90-generic"]
-
-
-def test_running_apt_units_hold_the_reboot(host: _Host) -> None:
     _require_reboot()
-    host.apt_running = True
-    status = reboot.get_reboot_status()
-    assert not status.pending
-    assert "being installed" in status.message
+    assert reboot.reboot_pending()
 
 
 def test_a_held_dpkg_lock_holds_the_reboot(host: _Host) -> None:
-    # apt run by hand, outside the apt units, holds the lock while it works.
+    # apt holds it while it installs, whether unattended-upgrades or someone over SSH started it.
     _require_reboot()
-    assert reboot.get_reboot_status().pending
     with open(reboot._DPKG_LOCKS[0], "w") as f:
         fcntl.lockf(f, fcntl.LOCK_EX)
-        status = reboot.get_reboot_status()
-    assert status.required and not status.pending
-    assert "being installed" in status.message
-    assert reboot.get_reboot_status().pending
+        assert not reboot.reboot_pending()
+    assert reboot.reboot_pending()
 
 
 def test_half_installed_packages_hold_the_reboot(host: _Host) -> None:
     _require_reboot()
     host.audit = "The following packages are only half configured:\n linux-image-6.8.0-90-generic\n"
-    status = reboot.get_reboot_status()
-    assert status.required and not status.pending
-    assert "not fully installed" in status.message
+    assert not reboot.reboot_pending()
 
 
-def test_reboot_records_itself_and_holds_the_next_one(host: _Host) -> None:
+def test_a_check_that_cannot_run_holds_the_reboot(host: _Host) -> None:
     _require_reboot()
-    # The walk waits for the shutdown to stop it rather than returning, which would let its unit start openhost.
-    with pytest.raises(_ShutDown):
-        reboot.reboot_host()
-    assert host.rebooted
-    recorded = reboot._last_reboot()
-    assert recorded is not None
-
-    # The flag is set again (a package that sets it on every boot, say): no second reboot inside the interval.
-    held = reboot.get_reboot_status()
-    assert held.required and not held.pending
-    assert "already rebooted" in held.message
-    _record_reboot_at(datetime.datetime.now(datetime.UTC) - reboot.MIN_INTERVAL)
-    assert reboot.get_reboot_status().pending
+    host.dpkg_missing = True
+    assert not reboot.reboot_pending()
 
 
-def test_reboot_that_never_starts_falls_back_but_still_counts(host: _Host, monkeypatch: pytest.MonkeyPatch) -> None:
-    # Held off by an inhibitor past the wait, say: the walk starts openhost, but the reboot may still come.
-    monkeypatch.setattr("openhost_system_agent.reboot.time.sleep", lambda _seconds: None)
-    assert not reboot.reboot_host()
-    assert reboot._last_reboot() is not None
+def test_reboot_is_queued_irreversibly_without_logind(host: _Host) -> None:
+    reboot.reboot_host()
+    # Not `systemctl reboot`: logind may hold that for inhibitors and answer before the reboot is queued.
+    assert host.calls == [["systemctl", "start", "--no-block", "--job-mode=replace-irreversibly", "reboot.target"]]
 
 
-@pytest.mark.parametrize("record", ["", "not a time", "2026-12-08T04:00:00"])
-def test_damaged_record_still_holds_the_next_reboot(host: _Host, record: str) -> None:
-    _require_reboot()
-    path = reboot._last_reboot_path()
-    path.parent.mkdir(parents=True)
-    path.write_text(record)
-    assert not reboot.get_reboot_status().pending
-    # Its write time stands in for the reboot's.
-    stale = (datetime.datetime.now(datetime.UTC) - reboot.MIN_INTERVAL).timestamp()
-    os.utime(path, (stale, stale))
-    assert reboot.get_reboot_status().pending
-
-
-def test_unanswered_reboot_still_counts(host: _Host, monkeypatch: pytest.MonkeyPatch) -> None:
-    def _hangs(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
-        if cmd == ["systemctl", "reboot"]:
-            raise subprocess.TimeoutExpired(cmd, 60)
-        return host.run(cmd, **kwargs)
-
-    monkeypatch.setattr("openhost_system_agent.reboot.subprocess.run", _hangs)
-    assert not reboot.reboot_host()
-    assert reboot._last_reboot() is not None
-
-
-def test_refused_reboot_is_not_recorded(host: _Host) -> None:
+def test_refused_reboot_raises(host: _Host) -> None:
     host.reboot_returncode = 1
-    assert not reboot.reboot_host()
-    assert reboot._last_reboot() is None
-
-
-def test_unrecordable_reboot_does_not_happen(host: _Host, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # A file where the updater directory should be: the record can't be written, so the interval couldn't hold.
-    blocker = tmp_path / "blocker"
-    blocker.write_text("")
-    monkeypatch.setenv(updater_paths.DATA_DIR_ENV, str(blocker))
-    assert not reboot.reboot_host()
-    assert not host.rebooted
+    with pytest.raises(subprocess.CalledProcessError):
+        reboot.reboot_host()

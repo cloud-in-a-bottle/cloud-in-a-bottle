@@ -48,24 +48,14 @@ def is_detached() -> bool:
     return os.environ.get(DETACHED_ENV) == "1"
 
 
-def any_unit_running(*units: str) -> bool:
-    """Whether any of ``units`` is running. Raises when systemctl can't say.
-
-    `show`, not `is-active`: once --collect has reaped a unit, asking for it by name
-    makes PID 1 log a failed transient-file open on every call, and `is-active`
-    misses a oneshot unit that is still running ("activating").
-    """
-    result = _systemctl("show", "--property=ActiveState", "--value", *units, timeout=15)
-    if result.returncode != 0:
-        raise subprocess.CalledProcessError(result.returncode, result.args, result.stdout, result.stderr)
-    return any(state in _ACTIVE_STATES for state in result.stdout.split())
-
-
 def apply_is_running() -> bool:
+    # `show`, not `is-active`: once --collect has reaped the unit, asking for it by
+    # name makes PID 1 log a failed transient-file open on every call.
     try:
-        return any_unit_running(APPLY_UNIT)
+        state = _systemctl("show", "--property=ActiveState", "--value", APPLY_UNIT, timeout=15).stdout
     except (OSError, subprocess.SubprocessError):
         return False  # can't tell; systemd-run's own name collision is the backstop
+    return state.strip() in _ACTIVE_STATES
 
 
 def wait_for_apply(timeout: float = _WAIT_TIMEOUT_SECONDS, poll: float = 2.0) -> bool:
