@@ -353,6 +353,14 @@ def test_any_unit_running_counts_each_unit(monkeypatch: pytest.MonkeyPatch) -> N
         assert detach_mod.any_unit_running("a.service", "b.service") is expected, out
 
 
+def test_any_unit_running_raises_when_systemctl_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    # An unknown state must not read as "nothing running": the reboot guard would let a reboot through.
+    monkeypatch.setattr("openhost_system_agent.detach.subprocess.run", lambda *a, **k: _fail("Access denied"))
+    with pytest.raises(subprocess.CalledProcessError):
+        detach_mod.any_unit_running("apt-daily-upgrade.service")
+    assert detach_mod.apply_is_running() is False
+
+
 def test_apply_is_running_false_when_systemctl_is_unusable(monkeypatch: pytest.MonkeyPatch) -> None:
     # Unknown state must not block updates; systemd-run's name collision is the
     # real guard.

@@ -55,8 +55,10 @@ def any_unit_running(*units: str) -> bool:
     makes PID 1 log a failed transient-file open on every call, and `is-active`
     misses a oneshot unit that is still running ("activating").
     """
-    states = _systemctl("show", "--property=ActiveState", "--value", *units, timeout=15).stdout.split()
-    return any(state in _ACTIVE_STATES for state in states)
+    result = _systemctl("show", "--property=ActiveState", "--value", *units, timeout=15)
+    if result.returncode != 0:
+        raise subprocess.CalledProcessError(result.returncode, result.args, result.stdout, result.stderr)
+    return any(state in _ACTIVE_STATES for state in result.stdout.split())
 
 
 def apply_is_running() -> bool:
