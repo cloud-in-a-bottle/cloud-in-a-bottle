@@ -21,6 +21,8 @@ MIN_INTERVAL = datetime.timedelta(hours=12)
 
 # Package work in progress: rebooting under dpkg can leave a kernel without its initramfs.
 _APT_UNITS = ("apt-daily.service", "apt-daily-upgrade.service")
+# Both are oneshot units, which sit in "activating" for as long as they run, so `systemctl is-active` misses them.
+_RUNNING_STATES = ("active", "activating", "deactivating", "reloading")
 
 
 def _last_reboot_path() -> Path:
@@ -43,8 +45,14 @@ def _packages() -> list[str]:
 
 def _package_work_in_progress() -> str | None:
     """Why packages aren't in a state to reboot into, or None when they are."""
-    active = subprocess.run(["systemctl", "is-active", "--quiet", *_APT_UNITS], timeout=30).returncode == 0
-    if active:
+    states = subprocess.run(
+        ["systemctl", "show", "--property=ActiveState", "--value", *_APT_UNITS],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    ).stdout.split()
+    if any(state in _RUNNING_STATES for state in states):
         return "package updates are being installed"
     audit = subprocess.run(["dpkg", "--audit"], capture_output=True, text=True, timeout=60)
     if audit.returncode != 0 or audit.stdout.strip():

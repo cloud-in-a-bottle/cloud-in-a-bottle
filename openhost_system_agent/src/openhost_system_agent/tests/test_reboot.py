@@ -16,15 +16,17 @@ class _Host:
     """Stands in for systemctl and dpkg, recording what was run."""
 
     def __init__(self) -> None:
-        self.apt_active = False
+        self.apt_state = "inactive"
         self.audit = ""
         self.reboot_returncode = 0
         self.calls: list[list[str]] = []
 
     def run(self, cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
         self.calls.append(cmd)
-        if cmd[:2] == ["systemctl", "is-active"]:
-            return subprocess.CompletedProcess(cmd, 0 if self.apt_active else 3)
+        if cmd[:2] == ["systemctl", "show"]:
+            # One state per unit asked about; the upgrade unit is the one that installs.
+            states = ["inactive"] * (len(cmd) - 5) + [self.apt_state]
+            return subprocess.CompletedProcess(cmd, 0, stdout="\n".join(states) + "\n", stderr="")
         if cmd == ["dpkg", "--audit"]:
             return subprocess.CompletedProcess(cmd, 0, stdout=self.audit, stderr="")
         if cmd == ["systemctl", "reboot"]:
@@ -66,9 +68,11 @@ def test_flag_makes_a_reboot_pending(host: _Host) -> None:
     assert status.packages == ["linux-base", "linux-image-6.8.0-90-generic"]
 
 
-def test_package_work_in_progress_holds_the_reboot(host: _Host) -> None:
+@pytest.mark.parametrize("state", ["activating", "active", "deactivating"])
+def test_package_work_in_progress_holds_the_reboot(host: _Host, state: str) -> None:
+    # A running oneshot unit such as apt-daily-upgrade reports "activating".
     _require_reboot()
-    host.apt_active = True
+    host.apt_state = state
     status = reboot.get_reboot_status(_NOW)
     assert not status.pending
     assert "being installed" in status.message
