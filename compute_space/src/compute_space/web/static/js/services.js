@@ -37,7 +37,6 @@ function renderServices(providers) {
     if (p.is_default) defaultByService[p.service_url] = p.app_id;
   });
 
-  el.removeAttribute('aria-busy');
   var serviceUrls = Object.keys(byService).sort();
   if (serviceUrls.length === 0) {
     el.innerHTML = '<p class="muted">No services are registered. Services appear here once an installed '
@@ -106,18 +105,4 @@ function saveDefaultProvider(btn) {
     .finally(function() { btn.disabled = false; });
 }
 
-function loadServices() {
-  var el = document.getElementById('services-status');
-  fetch('/api/services/v2', {credentials: 'same-origin'})
-    .then(function(r) {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.json();
-    })
-    .then(renderServices)
-    .catch(function(err) {
-      if (el) el.removeAttribute('aria-busy');
-      if (el) dom.replace(el, dom.notice([dom.el('strong', {text: 'Services unavailable.'}), ' ', String(err)], 'error'));
-    });
-}
-
-loadServices();
+renderServices(JSON.parse(document.getElementById('settings-data').textContent).services);

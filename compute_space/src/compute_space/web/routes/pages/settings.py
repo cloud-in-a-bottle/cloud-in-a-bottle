@@ -1,6 +1,7 @@
 import sqlite3
 
 import attr
+import msgspec
 from litestar import Router
 from litestar import get
 from litestar.di import NamedDependency
@@ -8,71 +9,58 @@ from litestar.response import Template
 
 from compute_space.config import Config
 from compute_space.core import archive_backend
-from compute_space.core.auto_update.app_config import read_app_last_run
-from compute_space.core.auto_update.config import read_last_run
-from compute_space.core.domains import load_records
+from compute_space.core.auth.auth import read_owner_username
 from compute_space.core.identity_store import get_connect_base_url
 from compute_space.core.identity_store import get_instance_identity
+from compute_space.core.service_interface.provider import ServiceProvider
 from compute_space.core.service_interface.services import list_all_service_providers
 from compute_space.core.theme import AppListLayout
 from compute_space.core.theme import Style
 from compute_space.web.auth.auth import require_owner_auth
+from compute_space.web.routes.api.archive_backend import BackendStateResponse
+from compute_space.web.routes.api.archive_backend import archive_backend_status
+from compute_space.web.routes.api.domains import DomainInfo
+from compute_space.web.routes.api.domains import domain_list
+from compute_space.web.routes.api.settings import AppAutoUpdateResponse
+from compute_space.web.routes.api.settings import AutoUpdateResponse
+from compute_space.web.routes.api.settings import app_auto_update_response
+from compute_space.web.routes.api.settings import auto_update_response
+from compute_space.web.routes.api.system import ApiToken
+from compute_space.web.routes.api.system import list_api_tokens
 
 
 @attr.s(auto_attribs=True, frozen=True)
-class AppAutoUpdateLastRunShape:
-    needs_approval: int
-    failed: int
+class SettingsPageData:
+    """What the settings page's DB-backed sections would fetch from their APIs, sent with the page so its scripts
+    render them before first paint. The S3 metadata dumps need a request to the bucket, so the script fetches those."""
 
-
-@attr.s(auto_attribs=True, frozen=True)
-class SettingsPageShape:
-    """How much the settings page's script-filled sections will hold, read from the DB at render time.
-
-    The template draws skeletons of exactly this size, so the page keeps its layout when the scripts fill them in.
-    """
-
-    connect_imbue_available: bool
-    connect_imbue_connected: bool
-    token_count: int
-    # One entry per domain, in the order the API lists them: whether it is the primary.
-    domains_primary: list[bool]
-    # Sorted, as the services table lists them.
-    service_urls: list[str]
-    archive_backend: str
-    auto_update_has_last_run: bool
-    app_auto_update_last_run: AppAutoUpdateLastRunShape | None
-
-
-def _settings_page_shape(config: Config, db: sqlite3.Connection) -> SettingsPageShape:
-    app_last_run = read_app_last_run(db)
-    return SettingsPageShape(
-        connect_imbue_available=bool(get_connect_base_url(db)),
-        connect_imbue_connected=get_instance_identity(db, config) is not None,
-        token_count=db.execute("SELECT COUNT(*) FROM api_tokens").fetchone()[0],
-        domains_primary=[r.is_primary for r in load_records(db)],
-        service_urls=sorted({p.service_url for p in list_all_service_providers(db)}),
-        archive_backend=archive_backend.read_state(db).backend,
-        auto_update_has_last_run=read_last_run(db) is not None,
-        app_auto_update_last_run=(
-            AppAutoUpdateLastRunShape(
-                needs_approval=sum(1 for r in app_last_run.results if r.outcome == "needs_approval"),
-                failed=sum(1 for r in app_last_run.results if r.outcome == "failed"),
-            )
-            if app_last_run
-            else None
-        ),
-    )
+    auto_update: AutoUpdateResponse
+    app_auto_update: AppAutoUpdateResponse
+    domains: list[DomainInfo]
+    tokens: list[ApiToken]
+    services: list[ServiceProvider]
+    archive_backend: BackendStateResponse
 
 
 @get("/settings", guards=[require_owner_auth])
 async def settings_page(config: NamedDependency[Config], db: NamedDependency[sqlite3.Connection]) -> Template:
+    data = SettingsPageData(
+        auto_update=auto_update_response(db),
+        app_auto_update=app_auto_update_response(db),
+        domains=domain_list(config, db),
+        tokens=list_api_tokens(db),
+        services=list_all_service_providers(db),
+        archive_backend=archive_backend_status(config, db, archive_backend.read_state(db), meta_dumps=None),
+    )
     return Template(
         template_name="settings.html",
         context={
             "styles": list(Style),
             "app_list_layouts": list(AppListLayout),
-            "shape": _settings_page_shape(config, db),
+            "owner_username": read_owner_username(db),
+            "connect_imbue_available": bool(get_connect_base_url(db)),
+            "connect_imbue_connected": get_instance_identity(db, config) is not None,
+            "page_data": msgspec.to_builtins(data),
         },
     )
 

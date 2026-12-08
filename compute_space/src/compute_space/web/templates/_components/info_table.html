@@ -6,9 +6,8 @@
 
     Rows filled in by a page script come from `dom.infoRow` in static/js/dom.js,
     which builds the same markup as `info_row` below. -#}
-{% macro info_table(label_head="Property", value_head="Value", id=none, class_="", body_id=none, busy=false) -%}
-<table class="info-table{% if class_ %} {{ class_ }}{% endif %}"{% if id %} id="{{ id }}"{% endif %}
-  {%- if busy %} aria-busy="true"{% endif %}>
+{% macro info_table(label_head="Property", value_head="Value", id=none, class_="", body_id=none) -%}
+<table class="info-table{% if class_ %} {{ class_ }}{% endif %}"{% if id %} id="{{ id }}"{% endif %}>
   <thead><tr><th>{{ label_head }}</th><th>{{ value_head }}</th></tr></thead>
   <tbody{% if body_id %} id="{{ body_id }}"{% endif %}>{{ caller() }}</tbody>
 </table>

@@ -393,22 +393,7 @@ function renderAutoUpdateLastRun() {
     last.textContent = 'Last automatic update: ' + when + '. ' + autoUpdate.last_run_message;
     last.hidden = false;
   } else {
-    dom.hideMessage(last);
-  }
-}
-
-async function loadAutoUpdate() {
-  try {
-    const resp = await fetch('/api/settings/auto-update');
-    if (!resp.ok) throw new Error('failed to load');
-    autoUpdate = await resp.json();
-    renderAutoUpdate();
-    renderAutoUpdateLastRun();
-    renderRemoteChannel();
-  } catch (e) {
-    dom.hideMessage(document.getElementById('auto-update-last'));
-    const msg = document.getElementById('auto-update-msg');
-    dom.setMessage(msg, 'Failed to load automatic update settings. Reload the page to retry.', 'error');
+    last.hidden = true;
   }
 }
 
@@ -419,7 +404,7 @@ function renderAppAutoUpdate() {
   enabled.disabled = false;
   const last = document.getElementById('app-auto-update-last');
   if (!appAutoUpdate.last_run_at) {
-    dom.hideMessage(last);
+    last.hidden = true;
     return;
   }
   const results = appAutoUpdate.last_run_results;
@@ -439,20 +424,6 @@ function renderAppAutoUpdate() {
     listOf('needs_approval', 'Needs your approval (open the app and update it):'),
     listOf('failed', 'Failed:'),
   ]);
-}
-
-async function loadAppAutoUpdate() {
-  try {
-    const resp = await fetch('/api/settings/app-auto-update');
-    if (!resp.ok) throw new Error('failed to load');
-    appAutoUpdate = await resp.json();
-    renderAppAutoUpdate();
-    renderAutoUpdate();
-  } catch (e) {
-    dom.hideMessage(document.getElementById('app-auto-update-last'));
-    const msg = document.getElementById('app-auto-update-msg');
-    dom.setMessage(msg, 'Failed to load automatic app update settings. Reload the page to retry.', 'error');
-  }
 }
 
 async function saveAppAutoUpdate() {
@@ -559,45 +530,26 @@ let savedUsername = '';
 // empty values authoritatively.
 const usernameError = window.OpenHostUsername.usernameError;
 
-async function loadOwnerUsername() {
+// The page renders the saved username into the input.
+function initOwnerUsername() {
   const input = document.getElementById('username-input');
   const btn = document.getElementById('set-username-btn');
   const msg = document.getElementById('username-msg');
-  try {
-    const resp = await fetch('/api/settings/owner_username');
-    if (!resp.ok) {
-      const err = await resp.json();
-      throw new Error(responseErrorMessage(err, 'failed to load'));
+  savedUsername = input.value;
+  input.addEventListener('input', () => {
+    const v = input.value.trim();
+    const err = usernameError(v);
+    if (err) {
+      dom.setMessage(msg, err, 'error');
+    } else {
+      dom.hideMessage(msg);
     }
-    const data = await resp.json();
-    savedUsername = data.username || '';
-    input.value = savedUsername;
-    input.placeholder = 'e.g. yourname';
-    input.disabled = false;
-    btn.disabled = true;
-    input.addEventListener('input', () => {
-      const v = input.value.trim();
-      const err = usernameError(v);
-      if (err) {
-        dom.setMessage(msg, err, 'error');
-      } else {
-        dom.hideMessage(msg);
-      }
-      // Save stays disabled when the value matches what's stored,
-      // is empty, OR fails client-side validation.  Server-side
-      // rejects all of those too; this is the friendlier guard so
-      // the operator doesn't round-trip a bound-to-fail request.
-      btn.disabled = v === savedUsername || v === '' || err !== '';
-    });
-  } catch (e) {
-    // Surface the failure to the operator rather than leaving the
-    // section silently inert.  Both the global error banner and the
-    // section-local message catch this so the user sees a problem
-    // even if they've scrolled past the top of the page.
-    showError('Failed to load owner username: ' + e.message);
-    dom.setMessage(msg, 'Failed to load. Reload the page to retry.', 'error');
-    input.placeholder = 'Failed to load — reload to retry';
-  }
+    // Save stays disabled when the value matches what's stored,
+    // is empty, OR fails client-side validation.  Server-side
+    // rejects all of those too; this is the friendlier guard so
+    // the operator doesn't round-trip a bound-to-fail request.
+    btn.disabled = v === savedUsername || v === '' || err !== '';
+  });
 }
 
 async function setOwnerUsername() {
@@ -723,7 +675,9 @@ function toggleSsh() {
 
 // ─── Archive Backend ───
 
-function renderArchiveBackend(state) {
+// metaDumpsPending: state comes from the page, which doesn't list the S3 bucket's metadata dumps; loadArchiveBackend
+// fetches them.
+function renderArchiveBackend(state, metaDumpsPending) {
   var el = document.getElementById('archive-backend-status');
   var rows = '';
   if (state.backend === 's3') {
@@ -747,7 +701,9 @@ function renderArchiveBackend(state) {
     }
     var dumps = state.meta_dumps;
     var dumpLine;
-    if (dumps && dumps.count > 0) {
+    if (metaDumpsPending) {
+      dumpLine = '<span class="muted">Checking\u2026</span>';
+    } else if (dumps && dumps.count > 0) {
       dumpLine = '<code>' + escSettingsHtml(dumps.latest_at || '?') + '</code> <span class="hint">(' + dumps.count + ' listed, hourly default interval)</span>';
     } else if (dumps && dumps.count === 0) {
       dumpLine = '<span class="msg msg--error">No metadata dumps in bucket yet.</span> <span class="hint">JuiceFS attempts metadata backups on an hourly interval by default.</span>';
@@ -798,7 +754,6 @@ function renderArchiveBackend(state) {
     configureBtn = '<div class="action-bar"><button class="btn" id="archive-backend-configure-btn">Migrate to a new bucket…</button></div>';
   }
 
-  el.removeAttribute('aria-busy');
   el.innerHTML = '<table id="archive-backend-table" class="form-table"><tbody>' + rows + '</tbody></table>'
     + experimentalNote
     + configureBtn
@@ -948,7 +903,6 @@ function loadArchiveBackend() {
     .catch(function(err) {
       var el = document.getElementById('archive-backend-status');
       if (el) {
-        el.removeAttribute('aria-busy');
         dom.replace(el, dom.notice([
           dom.el('strong', {text: 'Archive backend status unavailable.'}), ' ', String(err),
         ], 'error'));
@@ -993,11 +947,15 @@ async function connectImbue() {
   }
 })();
 
-loadOwnerUsername();
+const settingsData = JSON.parse(document.getElementById('settings-data').textContent);
+autoUpdate = settingsData.auto_update;
+appAutoUpdate = settingsData.app_auto_update;
+initOwnerUsername();
+renderAppAutoUpdate();
+renderAutoUpdateLastRun();
+renderArchiveBackend(settingsData.archive_backend, settingsData.archive_backend.backend === 's3');
+if (settingsData.archive_backend.backend === 's3') loadArchiveBackend();
 loadRemote();
-loadAutoUpdate();
-loadAppAutoUpdate();
 checkForUpdates();
 updateSshStatus();
 setInterval(updateSshStatus, 5000);
-loadArchiveBackend();

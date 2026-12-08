@@ -334,32 +334,6 @@ COMPONENTS = (
         controls=(Text("text", "No apps yet. Deploy one to get started."),),
     ),
     Component(
-        id="skeleton",
-        name="Skeleton",
-        group="Status",
-        summary="Holds the place of a value a page script fills in, at that value's size, so the page doesn't move "
-        "when it arrives.",
-        macro="skeleton",
-        also=("skeleton_text",),
-        template="""{% call info_table() %}
-  {{ info_row("Disk free", skeleton_text(v.sample)) }}
-  {{ info_row("Usage measured", skeleton("4em") ~ '<span style="float: right">'|safe ~ skeleton("5em", control=true)
-     ~ '</span>'|safe) }}
-{% endcall %}""",
-        usage="""{{ skeleton_text("$sample") }}
-{{ skeleton("6em", control=true) }}""",
-        classes=("skeleton", "skeleton-text"),
-        controls=(Text("sample", "22.3 GiB / 74.8 GiB (min 500.0 MiB required)", label="Sample text"),),
-        notes=(
-            "skeleton_text() stands in for text: it wraps like its sample would. skeleton() is one bar, as tall as a "
-            "line of text, or as a button or select with control=true.",
-            'Both are hidden from screen readers. Mark the region aria-busy="true" until the script fills it, and say '
-            'what is loading in text a screen reader can reach, such as a visually-hidden "Loading…".',
-            "They show after 200ms, so a fast response replaces them unseen, and pulse unless the reader prefers "
-            "reduced motion.",
-        ),
-    ),
-    Component(
         id="toast",
         name="Toast",
         group="Status",

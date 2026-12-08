@@ -37,7 +37,6 @@ function renderDomains(domains) {
   var tbody = document.getElementById('domains-body');
   var wrap = document.getElementById('domains-table-wrap');
   var none = document.getElementById('no-domains');
-  wrap.removeAttribute('aria-busy');
   if (!domains.length) {
     wrap.hidden = true;
     none.hidden = false;
@@ -136,14 +135,7 @@ function loadDomains() {
   // no-store so a poll reflects the current set, not a cached copy.
   fetch(DOMAINS_URL, {credentials: 'same-origin', cache: 'no-store'})
     .then(function(r) { return r.json(); })
-    .then(function(data) { renderDomains((data && data.domains) || []); })
-    .catch(function() {
-      var wrap = document.getElementById('domains-table-wrap');
-      if (!wrap.hasAttribute('aria-busy')) return;
-      wrap.removeAttribute('aria-busy');
-      dom.replace(document.getElementById('domains-body'), dom.el('tr', null,
-        dom.el('td', {colspan: 5, class: 'msg msg--error', text: 'Could not load domains. Reload the page to retry.'})));
-    });
+    .then(function(data) { renderDomains((data && data.domains) || []); });
 }
 
 function addDomain() {
@@ -187,4 +179,4 @@ document.getElementById('domain-name').addEventListener('input', function(e) {
   document.getElementById('add-domain-btn').disabled = e.target.value.trim() === '';
 });
 
-loadDomains();
+renderDomains(JSON.parse(document.getElementById('settings-data').textContent).domains);

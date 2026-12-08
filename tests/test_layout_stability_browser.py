@@ -1,7 +1,7 @@
 """The settings and system pages keep their layout when their data arrives.
 
-Each page draws placeholders the size of what its scripts will fill in. These tests hold every API call, note where the
-section headings sit, let the calls answer and check that nothing moved.
+What the pages can read from the DB comes with the page; the rest fills in space the page already holds. These tests
+hold every API call, note where the section headings sit, let the calls answer and check that nothing moved.
 """
 
 import json
@@ -24,8 +24,7 @@ from compute_space.tests.local_stack import complete_setup
 from compute_space.tests.local_stack import make_local_stack_config
 from compute_space.tests.utils import managed_router
 
-# The local stack has no system agent, and its archive mount fails without sudo; answer those calls as a healthy
-# instance would.
+# The local stack has no system agent; answer its calls as a healthy instance would.
 FAKE_RESPONSES = {
     "/api/settings/get-remote": {
         "url": "https://github.com/cloud-in-a-bottle/cloud-in-a-bottle",
@@ -34,14 +33,12 @@ FAKE_RESPONSES = {
         "prereleases": False,
     },
     "/api/settings/update": {"state": "UP_TO_DATE"},
-    "/api/storage/archive_backend": {
-        "backend": "local",
-        "archive_dir": "/home/host/.openhost/local_compute_space/app_archive",
-        "local_archive_apps": [],
-    },
 }
 
 HEADINGS = "h2, h3"
+
+# What the pages show in a section until its data arrives.
+PENDING_TEXT = ("Loading…", "Checking")
 
 
 def _unused_port() -> int:
@@ -148,10 +145,11 @@ def test_headings_stay_put_when_the_data_arrives(
 ) -> None:
     page, release = _open_held(browser, stack, owner, path, width)
     try:
-        assert page.locator(".skeleton").count() > 0
         before = _heading_tops(page)
         release()
-        page.wait_for_function("() => !document.querySelector('[aria-busy=\"true\"], .skeleton')")
+        page.wait_for_function(
+            "pending => !pending.some(text => document.body.innerText.includes(text))", arg=list(PENDING_TEXT)
+        )
         after = _heading_tops(page)
         moved = {
             name: (round(before[name]), round(after[name])) for name in before if abs(before[name] - after[name]) > 1
@@ -162,7 +160,7 @@ def test_headings_stay_put_when_the_data_arrives(
 
 
 @pytest.mark.parametrize("path", ["/settings", "/system/"])
-def test_placeholders_have_no_automatically_detectable_wcag_2_2_aa_violations(
+def test_pages_have_no_automatically_detectable_wcag_2_2_aa_violations_while_loading(
     browser: Browser, stack: LocalStack, owner: requests.Session, path: str
 ) -> None:
     page, _ = _open_held(browser, stack, owner, path, 1280)

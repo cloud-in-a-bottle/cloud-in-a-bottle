@@ -634,85 +634,6 @@ input.search__input:not(:placeholder-shown) {
   text-align: center;
 }
 
-/* ── Skeleton ───────────────────────────────────────────────────────── */
-/* Holds the place of a value a page script fills in, at that value's size.
-   A bar is one line box tall with a faint, thin fill centred in it, so it
-   sits in running text without growing the line and reads as "still
-   loading" rather than as text blacked out. Skeleton text is sample text
-   hidden over the same fill, so it wraps where the real text will. Both
-   stay invisible for a moment, so a fast response replaces them before they
-   are ever seen. */
-
-.skeleton,
-.skeleton-text {
-  animation: skeleton-appear 0s 200ms both;
-}
-
-.skeleton {
-  display: inline-block;
-  width: var(--skeleton-width, 8em);
-  max-width: 100%;
-  height: 1lh;
-  padding-block: 0.35em;
-  vertical-align: top;
-  background: var(--interactive-hover);
-  background-clip: content-box;
-  border-radius: var(--radius-sm);
-}
-
-/* The fill is a strip through the middle of each line, not the whole line. */
-.skeleton-text {
-  background: linear-gradient(var(--interactive-hover), var(--interactive-hover)) 0 50% / 100% 0.5em no-repeat;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-}
-
-/* Hidden, not transparent: the outer span still paints the fill over the
-   room the text takes, and the text itself is gone from find-in-page and
-   from contrast checks. */
-.skeleton-text > span {
-  visibility: hidden;
-}
-
-.skeleton--block {
-  display: block;
-  width: var(--skeleton-width, 100%);
-}
-
-.skeleton--control {
-  height: 28px;
-  padding-block: 0;
-  vertical-align: middle;
-  border-radius: var(--radius-none);
-}
-
-@media (hover: none) {
-  .skeleton--control {
-    height: 36px;
-  }
-}
-
-@keyframes skeleton-appear {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes skeleton-pulse {
-  50% {
-    opacity: 0.5;
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .skeleton,
-  .skeleton-text {
-    animation:
-      skeleton-appear 0s 200ms both,
-      skeleton-pulse 1.6s ease-in-out 200ms infinite;
-  }
-}
-
 .app-link {
   font-weight: var(--weight-emphasized);
   text-decoration: none;
@@ -1106,8 +1027,7 @@ th.sortable:hover {
   font-size: var(--text-body-md);
 }
 
-/* The donut's square, whatever the chart holds: the donut, its placeholder or
-   a message. */
+/* The donut's square, whatever the chart holds: the donut or a message. */
 .usage-chart__body {
   display: flex;
   align-items: center;
@@ -1120,15 +1040,6 @@ th.sortable:hover {
 .usage-chart__body .usage-pie {
   width: 100%;
   height: 100%;
-}
-
-/* The ring donutHtml() draws in its 200-unit box: outer radius 92, inner 58. */
-.skeleton--donut {
-  width: 92%;
-  height: 92%;
-  padding: 0;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, transparent 63%, var(--interactive-hover) 63%);
 }
 
 /* ── Info tip ───────────────────────────────────────────────────────── */

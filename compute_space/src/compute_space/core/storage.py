@@ -303,13 +303,18 @@ def refresh_usage_snapshot(config: Config) -> UsageSnapshot:
         return _store_usage_snapshot(config)
 
 
+def latest_usage_snapshot(config: Config) -> UsageSnapshot | None:
+    """The latest storage status snapshot, or None if nothing has measured usage yet."""
+    return _usage_snapshots.get(config.data_root_dir)
+
+
 def get_usage_snapshot(config: Config) -> UsageSnapshot:
     """Latest storage status snapshot; measured on demand if the background loop hasn't produced one yet.
 
     Both persistent and temporary data live on the same disk (under
     ``data_root_dir``), so we report a single unified disk metric.
     """
-    snapshot = _usage_snapshots.get(config.data_root_dir)
+    snapshot = latest_usage_snapshot(config)
     if snapshot is not None:
         return snapshot
     with _usage_lock:

@@ -9,14 +9,7 @@ function messageRow(colspan, text, cls) {
 }
 
 function showMuted(el, text) {
-  el.removeAttribute('aria-busy');
   dom.replace(el, dom.el('span', {class: 'muted', text: text}));
-}
-
-function showDonut(el, id, segments, defaultName, defaultText) {
-  el.removeAttribute('aria-busy');
-  el.innerHTML = donutHtml(id, segments, defaultName, defaultText);
-  wireDonut(id);
 }
 
 function formatBytes(bytes) {
@@ -29,19 +22,9 @@ function formatBytes(bytes) {
 
 // ─── Listening Ports ───
 
-function updateListeningPorts() {
-  fetch(config.listeningPortsUrl, {credentials: 'same-origin'})
-    .then(function(r) { return r.json(); })
-    .then(function(data) {
-      renderListeningPorts(data);
-    })
-    .catch(function() { renderListeningPorts(null); });
-}
-
 function renderListeningPorts(data) {
   var body = document.getElementById('ports-body');
-  document.getElementById('ports-table').removeAttribute('aria-busy');
-  if (!data || data.enumeration_failed) {
+  if (data.enumeration_failed) {
     dom.replace(body, messageRow(3, 'Could not enumerate listening ports.', 'error'));
     return;
   }
@@ -157,10 +140,12 @@ function renderStorageDonut(data) {
   } else {
     centerText = formatBytes(appSum);
   }
-  showDonut(el, 'storage-usage-pie', segments, 'Disk', centerText);
+  el.innerHTML = donutHtml('storage-usage-pie', segments, 'Disk', centerText);
+  wireDonut('storage-usage-pie');
 }
 
 var storageRefreshInFlight = false;
+var storageLoaded = false;
 
 function setStorageRefreshInFlight(inFlight) {
   storageRefreshInFlight = inFlight;
@@ -181,10 +166,8 @@ function updateStorageStatus(refresh) {
       renderStorageStatus(data);
     })
     .catch(function() {
-      // A failed refresh keeps the last status; only the first load has placeholders to replace.
-      var table = document.getElementById('storage-table');
-      if (!table.hasAttribute('aria-busy')) return;
-      table.removeAttribute('aria-busy');
+      // A failed refresh keeps the last status.
+      if (storageLoaded) return;
       dom.replace(document.getElementById('storage-body'), messageRow(2, 'Could not load storage status.', 'error'));
     });
 }
@@ -238,8 +221,8 @@ function renderStorageStatus(data) {
     dom.infoRow('Swap file', formatBytes(data.swap_file_bytes || 0)),
     dom.infoRow('App Build Cache', [buildCache, cleanCacheControls]),
   ];
-  // Every row is always there, even with nothing to report, so the table keeps the height of the placeholder rows
-  // system.html draws before this runs.
+  // Every row is always there, even with nothing to report, so the table keeps the height of the rows system.html
+  // draws before this runs.
   rows.push(dom.infoRow('Images in use', (data.build_cache_bytes != null && reclaimable != null)
     ? formatBytes(Math.max(0, data.build_cache_bytes - reclaimable))
     : dom.el('span', {class: 'muted', text: 'unavailable'})));
@@ -254,8 +237,8 @@ function renderStorageStatus(data) {
     guard = 'Active';
   }
   rows.push(dom.infoRow('Storage guard', guard, (hasMinFree && (guardPaused || isLow)) ? 'status-error' : null));
-  document.getElementById('storage-table').removeAttribute('aria-busy');
   dom.replace(document.getElementById('storage-body'), rows);
+  storageLoaded = true;
 
   // The disk donut lives up in the Resource Usage section alongside the
   // CPU/memory donuts, not in this table.
@@ -361,7 +344,8 @@ function renderUsageChart(elId, pieId, usage, emptyMsg) {
     showMuted(el, emptyMsg);
     return;
   }
-  showDonut(el, pieId, usage.segments, usage.centerName, usage.centerText);
+  el.innerHTML = donutHtml(pieId, usage.segments, usage.centerName, usage.centerText);
+  wireDonut(pieId);
 }
 
 function renderSwapChart(pressure) {
@@ -372,7 +356,8 @@ function renderSwapChart(pressure) {
     showMuted(el, 'No swap configured.');
     return;
   }
-  showDonut(el, 'swap-usage-pie', usage.segments, usage.centerName, usage.centerText);
+  el.innerHTML = donutHtml('swap-usage-pie', usage.segments, usage.centerName, usage.centerText);
+  wireDonut('swap-usage-pie');
 }
 
 function renderResourceUsage(apps, pressure) {
@@ -420,11 +405,13 @@ function fetchLogs() {
 }
 
 // ─── Init ───
-// Ports and storage load once per visit (storage also re-fetches after a
-// guard toggle); only the logs tail keeps polling.
+// Ports come with the page, and storage too once it has been measured
+// (storage re-fetches after a guard toggle or refresh); only the logs tail
+// keeps polling.
 
-updateListeningPorts();
-updateStorageStatus();
+renderListeningPorts(config.listeningPorts);
+if (config.storageStatus) renderStorageStatus(config.storageStatus);
+else updateStorageStatus();
 updateResourceUsage();
 
 fetchLogs();

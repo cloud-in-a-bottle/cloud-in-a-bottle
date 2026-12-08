@@ -124,7 +124,7 @@ def _domain_info(config: Config, domain: Domain, record: DomainRecord | None) ->
     )
 
 
-def _domain_list(config: Config, db: sqlite3.Connection) -> list[DomainInfo]:
+def domain_list(config: Config, db: sqlite3.Connection) -> list[DomainInfo]:
     """The API view of the full domain set, loading all records in one query."""
     return [_domain_info(config, r.to_domain(), r) for r in load_records(db)]
 
@@ -175,7 +175,7 @@ def _validate_new_domain(
 
 @get("/api/domains", guards=[require_owner_auth])
 async def list_domains(config: NamedDependency[Config], db: NamedDependency[sqlite3.Connection]) -> DomainListResponse:
-    return DomainListResponse(domains=_domain_list(config, db))
+    return DomainListResponse(domains=domain_list(config, db))
 
 
 @post("/api/domains", status_code=202, guards=[require_owner_auth], raises=[ValidationException])
@@ -216,7 +216,7 @@ async def add_domain(
     if domain.tls:
         background.append(BackgroundTask(_acquire_cert, config, domain, dns_provider))
     return Response(
-        DomainListResponse(domains=_domain_list(config, db)),
+        DomainListResponse(domains=domain_list(config, db)),
         status_code=202,
         media_type=MediaType.JSON,
         background=BackgroundTasks(background),
@@ -241,7 +241,7 @@ async def make_primary_domain(
         raise NotFoundException(detail="domain not found")
     if record.is_primary:
         return Response(
-            DomainListResponse(domains=_domain_list(config, db)),
+            DomainListResponse(domains=domain_list(config, db)),
             status_code=200,
             media_type=MediaType.JSON,
         )
@@ -297,7 +297,7 @@ async def make_primary_domain(
         ) from exc
 
     return Response(
-        DomainListResponse(domains=_domain_list(config, db)),
+        DomainListResponse(domains=domain_list(config, db)),
         status_code=200,
         media_type=MediaType.JSON,
     )
@@ -331,7 +331,7 @@ async def remove_domain(
         await dns_provider.remove_zone(name)
     # Regenerate Caddy only after this response has been sent — see _reload_caddy_after_response.
     return Response(
-        DomainListResponse(domains=_domain_list(config, db)),
+        DomainListResponse(domains=domain_list(config, db)),
         status_code=200,
         media_type=MediaType.JSON,
         background=BackgroundTask(_reload_caddy_after_response),

@@ -2,6 +2,7 @@ import sqlite3
 from typing import Any
 from typing import AnyStr
 
+import msgspec
 from litestar import Router
 from litestar import WebSocket
 from litestar import get
@@ -9,21 +10,27 @@ from litestar import websocket
 from litestar.di import NamedDependency
 from litestar.response import Template
 
-from compute_space.core.auth.security_audit import external_ports
-from compute_space.core.auth.security_audit import list_listening_ports
+from compute_space.config import Config
+from compute_space.core.storage import latest_usage_snapshot
 from compute_space.core.terminal import handle_terminal_ws
 from compute_space.web.auth.auth import require_owner_auth
 from compute_space.web.auth.auth import verify_owner_ws
+from compute_space.web.routes.api.system import listening_ports_response
 
 
 # sync_to_thread: listing the ports runs `ss`.
 @get("/system/", guards=[require_owner_auth], sync_to_thread=True)
-def system_page(db: NamedDependency[sqlite3.Connection]) -> Template:
+def system_page(config: NamedDependency[Config], db: NamedDependency[sqlite3.Connection]) -> Template:
     """Serve the System Info page (security audit, storage, logs)."""
-    # The ports table draws this many placeholder rows, so it keeps its height when the page script fills it in. An
-    # empty or failed listing still shows one row, saying so.
-    port_rows = max(1, len(external_ports(list_listening_ports(db=db))))
-    return Template(template_name="system.html", context={"port_rows": port_rows})
+    # Sent with the page, so these sections are filled in at first paint. Storage comes along once the background
+    # loop has measured it; before that, measuring takes seconds, so the page script fetches it.
+    return Template(
+        template_name="system.html",
+        context={
+            "listening_ports": msgspec.to_builtins(listening_ports_response(db)),
+            "storage_status": msgspec.to_builtins(latest_usage_snapshot(config)),
+        },
+    )
 
 
 @get("/diagnostics/", guards=[require_owner_auth])
