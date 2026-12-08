@@ -90,14 +90,13 @@ def _package_work_in_progress() -> str | None:
     return None
 
 
-def get_reboot_status(now: datetime.datetime | None = None) -> RebootStatus:
+def get_reboot_status() -> RebootStatus:
     if not REBOOT_REQUIRED_PATH.exists():
         return RebootStatus(required=False, pending=False, message="No reboot is needed.")
     packages = _packages()
     needed = "Installed updates need a reboot" + (f" ({', '.join(packages)})" if packages else "")
-    now = now or datetime.datetime.now(datetime.UTC)
     last = _last_reboot()
-    if last is not None and now - last < MIN_INTERVAL:
+    if last is not None and datetime.datetime.now(datetime.UTC) - last < MIN_INTERVAL:
         return RebootStatus(
             required=True,
             pending=False,
@@ -127,7 +126,11 @@ def reboot_host() -> bool:
         return False
     try:
         result = subprocess.run(["systemctl", "reboot"], capture_output=True, text=True, timeout=60)
-    except (OSError, subprocess.SubprocessError) as e:
+    except subprocess.TimeoutExpired:
+        # The reboot may have been queued all the same, so keep the record.
+        logger.warning("systemctl reboot did not answer; starting openhost instead")
+        return False
+    except OSError as e:
         logger.warning(f"systemctl reboot failed: {e}")
         path.unlink(missing_ok=True)
         return False

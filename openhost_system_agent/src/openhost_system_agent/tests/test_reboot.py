@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import datetime
 import fcntl
+import os
 import subprocess
 from pathlib import Path
 
@@ -9,8 +10,6 @@ import pytest
 
 from openhost_system_agent import reboot
 from openhost_system_agent.updater import paths as updater_paths
-
-_NOW = datetime.datetime(2026, 12, 8, 4, 0, tzinfo=datetime.UTC)
 
 
 class _Host:
@@ -61,6 +60,12 @@ def host(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Host:
     return fake
 
 
+def _record_reboot_at(at: datetime.datetime) -> None:
+    path = reboot._last_reboot_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(at.isoformat())
+
+
 def _require_reboot(*packages: str) -> None:
     reboot.REBOOT_REQUIRED_PATH.write_text("*** System restart required ***\n")
     if packages:
@@ -68,7 +73,7 @@ def _require_reboot(*packages: str) -> None:
 
 
 def test_no_flag_means_no_reboot(host: _Host) -> None:
-    status = reboot.get_reboot_status(_NOW)
+    status = reboot.get_reboot_status()
     assert not status.required and not status.pending
     # Nothing on the host is consulted when no package asked for a reboot.
     assert host.calls == []
@@ -76,7 +81,7 @@ def test_no_flag_means_no_reboot(host: _Host) -> None:
 
 def test_flag_makes_a_reboot_pending(host: _Host) -> None:
     _require_reboot("linux-image-6.8.0-90-generic", "linux-base", "linux-image-6.8.0-90-generic")
-    status = reboot.get_reboot_status(_NOW)
+    status = reboot.get_reboot_status()
     assert status.pending
     assert status.packages == ["linux-base", "linux-image-6.8.0-90-generic"]
 
@@ -86,7 +91,7 @@ def test_package_work_in_progress_holds_the_reboot(host: _Host, state: str) -> N
     # A running oneshot unit such as apt-daily-upgrade reports "activating".
     _require_reboot()
     host.apt_state = state
-    status = reboot.get_reboot_status(_NOW)
+    status = reboot.get_reboot_status()
     assert not status.pending
     assert "being installed" in status.message
 
@@ -94,19 +99,19 @@ def test_package_work_in_progress_holds_the_reboot(host: _Host, state: str) -> N
 def test_a_held_dpkg_lock_holds_the_reboot(host: _Host) -> None:
     # apt run by hand, outside the apt units, holds the lock while it works.
     _require_reboot()
-    assert reboot.get_reboot_status(_NOW).pending
+    assert reboot.get_reboot_status().pending
     with open(reboot._DPKG_LOCKS[0], "w") as f:
         fcntl.lockf(f, fcntl.LOCK_EX)
-        status = reboot.get_reboot_status(_NOW)
+        status = reboot.get_reboot_status()
     assert status.required and not status.pending
     assert "being installed" in status.message
-    assert reboot.get_reboot_status(_NOW).pending
+    assert reboot.get_reboot_status().pending
 
 
 def test_half_installed_packages_hold_the_reboot(host: _Host) -> None:
     _require_reboot()
     host.audit = "The following packages are only half configured:\n linux-image-6.8.0-90-generic\n"
-    status = reboot.get_reboot_status(_NOW)
+    status = reboot.get_reboot_status()
     assert status.required and not status.pending
     assert "not fully installed" in status.message
 
@@ -121,11 +126,11 @@ def test_reboot_records_itself_and_holds_the_next_one(host: _Host) -> None:
     assert recorded is not None
 
     # The flag is set again (a package that sets it on every boot, say): no second reboot inside the interval.
-    soon = recorded + reboot.MIN_INTERVAL - datetime.timedelta(minutes=1)
-    held = reboot.get_reboot_status(soon)
+    held = reboot.get_reboot_status()
     assert held.required and not held.pending
     assert "already rebooted" in held.message
-    assert reboot.get_reboot_status(recorded + reboot.MIN_INTERVAL).pending
+    _record_reboot_at(datetime.datetime.now(datetime.UTC) - reboot.MIN_INTERVAL)
+    assert reboot.get_reboot_status().pending
 
 
 def test_reboot_that_never_starts_falls_back_but_still_counts(host: _Host, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -141,9 +146,22 @@ def test_damaged_record_still_holds_the_next_reboot(host: _Host, record: str) ->
     path = reboot._last_reboot_path()
     path.parent.mkdir(parents=True)
     path.write_text(record)
-    written = datetime.datetime.fromtimestamp(path.stat().st_mtime, datetime.UTC)
-    assert not reboot.get_reboot_status(written + datetime.timedelta(hours=1)).pending
-    assert reboot.get_reboot_status(written + reboot.MIN_INTERVAL).pending
+    assert not reboot.get_reboot_status().pending
+    # Its write time stands in for the reboot's.
+    stale = (datetime.datetime.now(datetime.UTC) - reboot.MIN_INTERVAL).timestamp()
+    os.utime(path, (stale, stale))
+    assert reboot.get_reboot_status().pending
+
+
+def test_unanswered_reboot_still_counts(host: _Host, monkeypatch: pytest.MonkeyPatch) -> None:
+    def _hangs(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        if cmd == ["systemctl", "reboot"]:
+            raise subprocess.TimeoutExpired(cmd, 60)
+        return host.run(cmd, **kwargs)
+
+    monkeypatch.setattr("openhost_system_agent.reboot.subprocess.run", _hangs)
+    assert not reboot.reboot_host()
+    assert reboot._last_reboot() is not None
 
 
 def test_refused_reboot_is_not_recorded(host: _Host) -> None:
