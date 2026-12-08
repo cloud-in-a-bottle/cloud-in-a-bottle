@@ -34,10 +34,19 @@ def _last_reboot_path() -> Path:
 
 
 def _last_reboot() -> datetime.datetime | None:
+    path = _last_reboot_path()
     try:
-        return datetime.datetime.fromisoformat(_last_reboot_path().read_text().strip())
-    except (OSError, ValueError):
+        text = path.read_text().strip()
+    except FileNotFoundError:
         return None
+    try:
+        recorded = datetime.datetime.fromisoformat(text)
+    except ValueError:
+        recorded = None
+    if recorded is not None and recorded.tzinfo is not None:
+        return recorded
+    # A damaged record still marks a reboot: fall back to when it was written, so the interval floor holds.
+    return datetime.datetime.fromtimestamp(path.stat().st_mtime, datetime.UTC)
 
 
 def _packages() -> list[str]:

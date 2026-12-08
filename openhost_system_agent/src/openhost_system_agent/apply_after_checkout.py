@@ -1,5 +1,6 @@
 """Apply entrypoint: run this checkout's migrations, install deps, then
-tail-call into the next ref; start openhost once on the destination.
+tail-call into the next ref; start openhost once on the destination, or
+reboot the host instead when installed packages need it (see reboot.py).
 
 openhost is already stopped when this runs (update.apply_update takes it down
 before the first checkout) and this runs as its own systemd unit, so migrations

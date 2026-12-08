@@ -119,6 +119,17 @@ def test_reboot_that_never_starts_falls_back_but_still_counts(host: _Host, monke
     assert reboot._last_reboot() is not None
 
 
+@pytest.mark.parametrize("record", ["", "not a time", "2026-12-08T04:00:00"])
+def test_damaged_record_still_holds_the_next_reboot(host: _Host, record: str) -> None:
+    _require_reboot()
+    path = reboot._last_reboot_path()
+    path.parent.mkdir(parents=True)
+    path.write_text(record)
+    written = datetime.datetime.fromtimestamp(path.stat().st_mtime, datetime.UTC)
+    assert not reboot.get_reboot_status(written + datetime.timedelta(hours=1)).pending
+    assert reboot.get_reboot_status(written + reboot.MIN_INTERVAL).pending
+
+
 def test_refused_reboot_is_not_recorded(host: _Host) -> None:
     host.reboot_returncode = 1
     assert not reboot.reboot_host()
