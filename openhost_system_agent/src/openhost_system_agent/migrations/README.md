@@ -30,7 +30,8 @@ Running each step under the checked-out tag's code is the critical design choice
   the lockfile format can change in the same release.
 
 `update apply` execs into `apply_after_checkout.py` and never returns a result: on success it restarts openhost so the
-new code takes over (or reboots the host instead, when installed packages are waiting on a reboot; see reboot.py) (which may kill the apply process itself — that's fine, systemd completes the restart), and on
+new code takes over (which may kill the apply process itself — that's fine, systemd completes the restart), or reboots
+the host instead when installed packages are waiting on a reboot (see reboot.py); on
 failure it exits non-zero with the error on stderr. The freshly-started compute_space reads the migration log to see
 what happened.
 
