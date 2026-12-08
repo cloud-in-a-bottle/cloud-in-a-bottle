@@ -46,3 +46,9 @@ cert_api_keycloak_client_secret = "{{ cert_api_keycloak_client_secret }}"
 # Lets the host that suspends this instance when it's idle read /api/auto-suspend-status.
 auto_suspend_status_token = {{ auto_suspend_status_token | to_json }}
 {% endif %}
+{# seed_apps: a list, or a JSON array as a string (how `-e seed_apps=...` passes one). #}
+{% set seed_app_list = [] if seed_apps is not defined else ((seed_apps | from_json) if seed_apps is string else seed_apps) %}
+{% if seed_app_list %}
+# Apps this instance was provisioned with, deployed alongside default_apps when setup completes.
+seed_apps = {{ seed_app_list | to_json }}
+{% endif %}

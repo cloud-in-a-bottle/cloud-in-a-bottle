@@ -1,4 +1,4 @@
-"""Auto-deploy ``config.default_apps`` apps at /setup completion.
+"""Auto-deploy ``config.default_apps`` and ``config.seed_apps`` at /setup completion.
 
 Each entry in ``config.default_apps`` is either:
 
@@ -226,15 +226,18 @@ def _install_one(spec: str, config: Config, db: sqlite3.Connection) -> tuple[str
 
 
 def deploy_default_apps(config: Config, db: sqlite3.Connection) -> list[DefaultAppOutcome]:
-    """Idempotent across boots.  ok/skipped are terminal; failed retries
-    up to MAX_RETRY_ATTEMPTS.  Never raises."""
-    if not config.default_apps:
+    """Deploy ``config.default_apps``, then ``config.seed_apps``.  Idempotent
+    across boots.  ok/skipped are terminal; failed retries up to
+    MAX_RETRY_ATTEMPTS.  Never raises."""
+    # An entry in both lists is deployed once.
+    specs = list(dict.fromkeys([*config.default_apps, *config.seed_apps]))
+    if not specs:
         return []
 
     sentinel = _load_sentinel(config.default_apps_sentinel_path)
     outcomes: list[DefaultAppOutcome] = []
 
-    for spec in config.default_apps:
+    for spec in specs:
         prior = sentinel.get(spec) or {}
         prior_status = prior.get("status")
         try:
