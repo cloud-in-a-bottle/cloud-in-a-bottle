@@ -18,6 +18,7 @@ from unittest.mock import patch
 import pytest
 
 import openhost_system_agent.apply_after_checkout as aac
+from openhost_system_agent.protocol import RebootStatus
 from openhost_system_agent.updater import paths as updater_paths
 from openhost_system_agent.updater import progress as updater_progress
 
@@ -30,6 +31,13 @@ _GIT_ENV = {
     "GIT_COMMITTER_NAME": "test",
     "GIT_COMMITTER_EMAIL": "test@example.com",
 }
+
+
+@pytest.fixture(autouse=True)
+def _no_reboot_needed(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Never let a test read this machine's own reboot flag and reboot it.
+    monkeypatch.setattr(aac, "get_reboot_status", lambda: RebootStatus(pending=False, message="none"))
+    monkeypatch.setattr(aac, "reboot_host", lambda: pytest.fail("reboot_host called"))
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -406,3 +414,59 @@ def test_main_records_failed_on_unhandled_error(progress_dir: Path) -> None:
     entries = updater_progress.read_entries()
     assert entries[-1]["phase"] == updater_progress.Phase.FAILED
     assert "migration blew up" in str(entries[-1]["message"])
+
+
+def _finish_walk(monkeypatch: pytest.MonkeyPatch, status: RebootStatus | Exception, reboots: bool = True) -> list[str]:
+    """Run a walk that is already on its destination, returning how it ended."""
+    ended: list[str] = []
+
+    def _status() -> RebootStatus:
+        if isinstance(status, Exception):
+            raise status
+        return status
+
+    def _reboot() -> bool:
+        ended.append("reboot")
+        return reboots
+
+    def _ok(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(args=[], returncode=0)
+
+    monkeypatch.setattr(aac, "get_reboot_status", _status)
+    monkeypatch.setattr(aac, "reboot_host", _reboot)
+    with (
+        patch.object(aac, "_ensure_repo_trusted"),
+        patch.object(aac, "apply_system_migrations"),
+        patch.object(aac, "reclaim_host_ownership"),
+        patch.object(aac, "start_openhost", side_effect=lambda: ended.append("start")),
+        patch("openhost_system_agent.apply_after_checkout.subprocess.run", side_effect=_ok),
+        patch.object(aac, "_next_step", return_value=None),
+    ):
+        aac.main()
+    return ended
+
+
+def test_walk_reboots_instead_of_restarting_when_updates_need_it(
+    progress_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ended = _finish_walk(monkeypatch, RebootStatus(pending=True, message="kernel", packages=["linux-base"]))
+    assert ended == ["reboot"]
+    entries = updater_progress.read_entries()
+    # Still the non-terminal "restarting": the compute_space that boots next appends "done".
+    assert entries[-1]["phase"] == updater_progress.Phase.RESTARTING
+    assert "Rebooting" in str(entries[-1]["message"])
+
+
+def test_walk_restarts_when_no_reboot_is_pending(progress_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert _finish_walk(monkeypatch, RebootStatus(pending=False, message="held", packages=["linux-base"])) == ["start"]
+
+
+def test_walk_restarts_when_the_reboot_is_refused(progress_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    ended = _finish_walk(monkeypatch, RebootStatus(pending=True, message="kernel"), reboots=False)
+    assert ended == ["reboot", "start"]
+    assert updater_progress.read_entries()[-1]["message"] == "Update complete. Starting\u2026"
+
+
+def test_broken_reboot_check_does_not_fail_the_update(progress_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert _finish_walk(monkeypatch, subprocess.TimeoutExpired(["dpkg", "--audit"], 60)) == ["start"]
+    assert updater_progress.read_entries()[-1]["phase"] == updater_progress.Phase.RESTARTING

@@ -1,0 +1,112 @@
+from __future__ import annotations
+
+import datetime
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from openhost_system_agent import reboot
+from openhost_system_agent.updater import paths as updater_paths
+
+_NOW = datetime.datetime(2026, 12, 8, 4, 0, tzinfo=datetime.UTC)
+
+
+class _Host:
+    """Stands in for systemctl and dpkg, recording what was run."""
+
+    def __init__(self) -> None:
+        self.apt_active = False
+        self.audit = ""
+        self.reboot_returncode = 0
+        self.calls: list[list[str]] = []
+
+    def run(self, cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        self.calls.append(cmd)
+        if cmd[:2] == ["systemctl", "is-active"]:
+            return subprocess.CompletedProcess(cmd, 0 if self.apt_active else 3)
+        if cmd == ["dpkg", "--audit"]:
+            return subprocess.CompletedProcess(cmd, 0, stdout=self.audit, stderr="")
+        if cmd == ["systemctl", "reboot"]:
+            return subprocess.CompletedProcess(cmd, self.reboot_returncode, stdout="", stderr="refused")
+        raise AssertionError(f"unexpected command {cmd}")
+
+    @property
+    def rebooted(self) -> bool:
+        return ["systemctl", "reboot"] in self.calls
+
+
+@pytest.fixture
+def host(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Host:
+    monkeypatch.setenv(updater_paths.DATA_DIR_ENV, str(tmp_path / "data"))
+    monkeypatch.setattr(reboot, "REBOOT_REQUIRED_PATH", tmp_path / "reboot-required")
+    monkeypatch.setattr(reboot, "REBOOT_REQUIRED_PKGS_PATH", tmp_path / "reboot-required.pkgs")
+    fake = _Host()
+    monkeypatch.setattr("openhost_system_agent.reboot.subprocess.run", fake.run)
+    return fake
+
+
+def _require_reboot(*packages: str) -> None:
+    reboot.REBOOT_REQUIRED_PATH.write_text("*** System restart required ***\n")
+    if packages:
+        reboot.REBOOT_REQUIRED_PKGS_PATH.write_text("".join(f"{p}\n" for p in packages))
+
+
+def test_no_flag_means_no_reboot(host: _Host) -> None:
+    status = reboot.get_reboot_status(_NOW)
+    assert not status.pending
+    # Nothing on the host is consulted when no package asked for a reboot.
+    assert host.calls == []
+
+
+def test_flag_makes_a_reboot_pending(host: _Host) -> None:
+    _require_reboot("linux-image-6.8.0-90-generic", "linux-base", "linux-image-6.8.0-90-generic")
+    status = reboot.get_reboot_status(_NOW)
+    assert status.pending
+    assert status.packages == ["linux-base", "linux-image-6.8.0-90-generic"]
+
+
+def test_package_work_in_progress_holds_the_reboot(host: _Host) -> None:
+    _require_reboot()
+    host.apt_active = True
+    status = reboot.get_reboot_status(_NOW)
+    assert not status.pending
+    assert "being installed" in status.message
+
+
+def test_half_installed_packages_hold_the_reboot(host: _Host) -> None:
+    _require_reboot()
+    host.audit = "The following packages are only half configured:\n linux-image-6.8.0-90-generic\n"
+    status = reboot.get_reboot_status(_NOW)
+    assert not status.pending
+    assert "not fully installed" in status.message
+
+
+def test_reboot_records_itself_and_holds_the_next_one(host: _Host) -> None:
+    _require_reboot()
+    assert reboot.reboot_host()
+    assert host.rebooted
+    recorded = reboot._last_reboot()
+    assert recorded is not None
+
+    # The flag is set again (a package that sets it on every boot, say): no second reboot inside the interval.
+    soon = recorded + reboot.MIN_INTERVAL - datetime.timedelta(minutes=1)
+    held = reboot.get_reboot_status(soon)
+    assert not held.pending
+    assert "already rebooted" in held.message
+    assert reboot.get_reboot_status(recorded + reboot.MIN_INTERVAL).pending
+
+
+def test_refused_reboot_is_not_recorded(host: _Host) -> None:
+    host.reboot_returncode = 1
+    assert not reboot.reboot_host()
+    assert reboot._last_reboot() is None
+
+
+def test_unrecordable_reboot_does_not_happen(host: _Host, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # A file where the updater directory should be: the record can't be written, so the interval couldn't hold.
+    blocker = tmp_path / "blocker"
+    blocker.write_text("")
+    monkeypatch.setenv(updater_paths.DATA_DIR_ENV, str(blocker))
+    assert not reboot.reboot_host()
+    assert not host.rebooted

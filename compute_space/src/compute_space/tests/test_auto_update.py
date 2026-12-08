@@ -29,6 +29,7 @@ from compute_space.db import get_db
 from compute_space.db.connection import init_db
 from openhost_system_agent.protocol import FetchResult
 from openhost_system_agent.protocol import MigrationStatus
+from openhost_system_agent.protocol import RebootStatus
 from openhost_system_agent.protocol import RemoteInfo
 from openhost_system_agent.protocol import UpdateChannel
 from openhost_system_agent.updater import progress as agent_progress
@@ -222,6 +223,7 @@ class FakeAgent:
         self.channel = UpdateChannel.TAGS
         self.fetch_state = "BEHIND_REMOTE"
         self.status = _status()
+        self.reboot = RebootStatus(pending=False, message="No reboot is needed.")
         self.apply_error: Exception | None = None
         self.applied = 0
 
@@ -233,6 +235,9 @@ class FakeAgent:
 
     async def get_status(self) -> MigrationStatus:
         return self.status
+
+    async def get_reboot_status(self) -> RebootStatus:
+        return self.reboot
 
     async def start_apply(self) -> None:
         if self.apply_error is not None:
@@ -246,6 +251,7 @@ def agent(monkeypatch: pytest.MonkeyPatch, migrated_db: sqlite3.Connection) -> F
     monkeypatch.setattr(runner_mod, "system_agent_get_remote", fake.get_remote)
     monkeypatch.setattr(runner_mod, "system_agent_fetch", fake.fetch)
     monkeypatch.setattr(runner_mod, "system_agent_status", fake.get_status)
+    monkeypatch.setattr(runner_mod, "system_agent_reboot_status", fake.get_reboot_status)
     monkeypatch.setattr(client_mod, "_start_apply", fake.start_apply)
     write_auto_update_config(migrated_db, _CONFIG)
     return fake
@@ -300,6 +306,16 @@ async def test_runner_applies_pending_migrations_when_up_to_date(
     agent.status = _status(ok=False, reason="behind")
     await runner_mod.run_auto_update()
     assert agent.applied == 1
+
+
+@pytest.mark.asyncio
+async def test_runner_walks_to_reboot_when_up_to_date(agent: FakeAgent, migrated_db: sqlite3.Connection) -> None:
+    # Nothing to update, but installed packages wait on a reboot, which the walk ends with.
+    agent.fetch_state = "UP_TO_DATE"
+    agent.reboot = RebootStatus(pending=True, message="Installed updates need a reboot.")
+    await runner_mod.run_auto_update()
+    assert agent.applied == 1
+    assert _outcome(migrated_db) == AutoUpdateOutcome.STARTED
 
 
 @pytest.mark.asyncio

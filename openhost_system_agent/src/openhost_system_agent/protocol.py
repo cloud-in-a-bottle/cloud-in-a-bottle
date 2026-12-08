@@ -55,6 +55,15 @@ class SwapStatus:
 
 
 @attr.s(auto_attribs=True, frozen=True)
+class RebootStatus:
+    # Whether the next update walk should reboot the host instead of restarting openhost.
+    pending: bool
+    message: str
+    # The packages that asked for the reboot, from /run/reboot-required.pkgs.
+    packages: list[str] = attr.Factory(list)
+
+
+@attr.s(auto_attribs=True, frozen=True)
 class MigrationStatus:
     ok: bool
     reason: str

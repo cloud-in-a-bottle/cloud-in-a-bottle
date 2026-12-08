@@ -25,6 +25,7 @@ from compute_space.core.system_agent.client import apply_lock
 from compute_space.core.system_agent.client import system_agent_apply
 from compute_space.core.system_agent.client import system_agent_fetch
 from compute_space.core.system_agent.client import system_agent_get_remote
+from compute_space.core.system_agent.client import system_agent_reboot_status
 from compute_space.core.system_agent.client import system_agent_status
 from compute_space.db import get_db
 from openhost_system_agent.protocol import UpdateChannel
@@ -62,7 +63,10 @@ async def _check_if_update_possible(now: datetime) -> AutoUpdateLastRun | None:
         return AutoUpdateLastRun(at=now, outcome=AutoUpdateOutcome.FAILED, detail=status.message)
     # A "behind" host has system migrations pending, which the update applies.
     if fetch.state == "UP_TO_DATE" and status.ok:
-        return AutoUpdateLastRun(at=now, outcome=AutoUpdateOutcome.UP_TO_DATE)
+        # With nothing else to apply, the walk still runs when installed updates need a reboot: it ends by rebooting.
+        reboot = await system_agent_reboot_status()
+        if not reboot.pending:
+            return AutoUpdateLastRun(at=now, outcome=AutoUpdateOutcome.UP_TO_DATE)
     return None
 
 
