@@ -315,7 +315,9 @@ async def test_runner_walks_to_reboot_when_up_to_date(agent: FakeAgent, migrated
     agent.reboot = RebootStatus(pending=True, message="Installed updates need a reboot.")
     await runner_mod.run_auto_update()
     assert agent.applied == 1
-    assert _outcome(migrated_db) == AutoUpdateOutcome.STARTED
+    last = read_last_run(migrated_db)
+    assert last is not None and last.outcome == AutoUpdateOutcome.STARTED
+    assert last.describe() == "Started a reboot to finish installing system updates."
 
 
 @pytest.mark.asyncio

@@ -50,8 +50,8 @@ def _record(run: AutoUpdateLastRun) -> None:
         record_last_run(db, run)
 
 
-async def _check_if_update_possible(now: datetime) -> AutoUpdateLastRun | None:
-    """The outcome that stops this scheduled run from updating, or None to go ahead."""
+async def _check_if_update_possible(now: datetime) -> AutoUpdateLastRun:
+    """The outcome of this scheduled run: STARTED to go ahead with the update, anything else to stop here."""
     remote = await system_agent_get_remote()
     if remote.channel != UpdateChannel.TAGS:
         return AutoUpdateLastRun(at=now, outcome=AutoUpdateOutcome.NOT_ON_TAGS)
@@ -67,20 +67,23 @@ async def _check_if_update_possible(now: datetime) -> AutoUpdateLastRun | None:
         reboot = await system_agent_reboot_status()
         if not reboot.pending:
             return AutoUpdateLastRun(at=now, outcome=AutoUpdateOutcome.UP_TO_DATE)
-    return None
+        return AutoUpdateLastRun(
+            at=now, outcome=AutoUpdateOutcome.STARTED, detail="Started a reboot to finish installing system updates."
+        )
+    return AutoUpdateLastRun(at=now, outcome=AutoUpdateOutcome.STARTED)
 
 
 async def run_auto_update() -> None:
     now = datetime.now(UTC)
     try:
-        invalid_outcome = await _check_if_update_possible(now)
+        run = await _check_if_update_possible(now)
     except SystemAgentError as e:
         _record(
             AutoUpdateLastRun(at=now, outcome=AutoUpdateOutcome.FAILED, detail=f"could not check for updates: {e}")
         )
         return
-    if invalid_outcome is not None:
-        _record(invalid_outcome)
+    if run.outcome != AutoUpdateOutcome.STARTED:
+        _record(run)
         return
 
     if apply_lock.locked():
@@ -88,7 +91,7 @@ async def run_auto_update() -> None:
         return
     # The apply stops this process, so there is no later point to record how the update went. Record that it started;
     # the update progress log has the rest. Done before taking the lock so a failed write can't leave it held.
-    _record(AutoUpdateLastRun(at=now, outcome=AutoUpdateOutcome.STARTED))
+    _record(run)
     # Held for the rest of this process's life once the walk is launched: the apply stops openhost moments later, so
     # releasing early would only let a Settings click race the walk. system_agent_apply releases it if no walk starts.
     await apply_lock.acquire()

@@ -70,7 +70,11 @@ def get_reboot_status(now: datetime.datetime | None = None) -> RebootStatus:
 
 
 def reboot_host() -> bool:
-    """Ask systemd to reboot. Returns False (having rebooted nothing) if it refused."""
+    """Ask systemd to reboot. Returns False (having rebooted nothing) if it refused.
+
+    `systemctl reboot` returns once the reboot job is queued, irreversibly, so the apply unit's ExecStopPost start of
+    openhost that follows is refused as conflicting with it rather than racing the shutdown.
+    """
     path = _last_reboot_path()
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
