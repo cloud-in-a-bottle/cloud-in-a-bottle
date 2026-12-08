@@ -56,7 +56,9 @@ class SwapStatus:
 
 @attr.s(auto_attribs=True, frozen=True)
 class RebootStatus:
-    # Whether the next update walk should reboot the host instead of restarting openhost.
+    # Whether installed packages asked for a reboot.
+    required: bool
+    # Whether the next update walk should reboot the host instead of restarting openhost: required, and nothing holds it.
     pending: bool
     message: str
     # The packages that asked for the reboot, from /run/reboot-required.pkgs.

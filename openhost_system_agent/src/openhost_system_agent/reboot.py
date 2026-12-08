@@ -62,19 +62,22 @@ def _package_work_in_progress() -> str | None:
 
 def get_reboot_status(now: datetime.datetime | None = None) -> RebootStatus:
     if not REBOOT_REQUIRED_PATH.exists():
-        return RebootStatus(pending=False, message="No reboot is needed.")
+        return RebootStatus(required=False, pending=False, message="No reboot is needed.")
     packages = _packages()
     needed = "Installed updates need a reboot" + (f" ({', '.join(packages)})" if packages else "")
     now = now or datetime.datetime.now(datetime.UTC)
     last = _last_reboot()
     if last is not None and now - last < MIN_INTERVAL:
         return RebootStatus(
-            pending=False, packages=packages, message=f"{needed}, but the host already rebooted for updates at {last}."
+            required=True,
+            pending=False,
+            packages=packages,
+            message=f"{needed}, but the host already rebooted for updates at {last}.",
         )
     blocker = _package_work_in_progress()
     if blocker is not None:
-        return RebootStatus(pending=False, packages=packages, message=f"{needed}, but {blocker}.")
-    return RebootStatus(pending=True, packages=packages, message=f"{needed}.")
+        return RebootStatus(required=True, pending=False, packages=packages, message=f"{needed}, but {blocker}.")
+    return RebootStatus(required=True, pending=True, packages=packages, message=f"{needed}.")
 
 
 def reboot_host() -> bool:

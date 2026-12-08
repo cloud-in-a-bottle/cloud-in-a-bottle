@@ -56,7 +56,7 @@ def _require_reboot(*packages: str) -> None:
 
 def test_no_flag_means_no_reboot(host: _Host) -> None:
     status = reboot.get_reboot_status(_NOW)
-    assert not status.pending
+    assert not status.required and not status.pending
     # Nothing on the host is consulted when no package asked for a reboot.
     assert host.calls == []
 
@@ -82,7 +82,7 @@ def test_half_installed_packages_hold_the_reboot(host: _Host) -> None:
     _require_reboot()
     host.audit = "The following packages are only half configured:\n linux-image-6.8.0-90-generic\n"
     status = reboot.get_reboot_status(_NOW)
-    assert not status.pending
+    assert status.required and not status.pending
     assert "not fully installed" in status.message
 
 
@@ -96,7 +96,7 @@ def test_reboot_records_itself_and_holds_the_next_one(host: _Host) -> None:
     # The flag is set again (a package that sets it on every boot, say): no second reboot inside the interval.
     soon = recorded + reboot.MIN_INTERVAL - datetime.timedelta(minutes=1)
     held = reboot.get_reboot_status(soon)
-    assert not held.pending
+    assert held.required and not held.pending
     assert "already rebooted" in held.message
     assert reboot.get_reboot_status(recorded + reboot.MIN_INTERVAL).pending
 

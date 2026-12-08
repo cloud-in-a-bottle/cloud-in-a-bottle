@@ -246,7 +246,7 @@ def _reboot_if_pending() -> bool:
         print(f"could not check whether a reboot is needed: {e}", file=sys.stderr)
         return False
     if not reboot.pending:
-        if reboot.packages:
+        if reboot.required:
             print(f"not rebooting: {reboot.message}", file=sys.stderr)
         return False
     print(f"rebooting instead of restarting openhost: {reboot.message}")

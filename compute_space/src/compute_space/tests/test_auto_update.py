@@ -223,7 +223,7 @@ class FakeAgent:
         self.channel = UpdateChannel.TAGS
         self.fetch_state = "BEHIND_REMOTE"
         self.status = _status()
-        self.reboot = RebootStatus(pending=False, message="No reboot is needed.")
+        self.reboot = RebootStatus(required=False, pending=False, message="No reboot is needed.")
         self.apply_error: Exception | None = None
         self.applied = 0
 
@@ -312,7 +312,7 @@ async def test_runner_applies_pending_migrations_when_up_to_date(
 async def test_runner_walks_to_reboot_when_up_to_date(agent: FakeAgent, migrated_db: sqlite3.Connection) -> None:
     # Nothing to update, but installed packages wait on a reboot, which the walk ends with.
     agent.fetch_state = "UP_TO_DATE"
-    agent.reboot = RebootStatus(pending=True, message="Installed updates need a reboot.")
+    agent.reboot = RebootStatus(required=True, pending=True, message="Installed updates need a reboot.")
     await runner_mod.run_auto_update()
     assert agent.applied == 1
     last = read_last_run(migrated_db)
