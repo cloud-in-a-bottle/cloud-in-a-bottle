@@ -121,28 +121,6 @@ async def test_check_for_updates_migration_behind_is_update_available(monkeypatc
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("reboot_pending, expected", [(True, "UPDATE_AVAILABLE"), (False, "UP_TO_DATE")])
-async def test_check_for_updates_offers_a_pending_reboot(
-    monkeypatch: pytest.MonkeyPatch, reboot_pending: bool, expected: str
-) -> None:
-    async def fake_fetch() -> FetchResult:
-        return FetchResult(state="UP_TO_DATE")
-
-    async def fake_status() -> MigrationStatus:
-        return MigrationStatus(
-            ok=True, reason="", message="ok", current_host_version=2, expected_version=2, reboot_pending=reboot_pending
-        )
-
-    monkeypatch.setattr(settings_mod, "system_agent_fetch", fake_fetch)
-    monkeypatch.setattr(settings_mod, "system_agent_status", fake_status)
-
-    result = await settings_mod.check_for_updates.fn()
-
-    # The Update button's walk ends with the reboot, so the owner needs the button.
-    assert result.state == expected
-
-
-@pytest.mark.asyncio
 async def test_check_for_updates_migration_missing_is_error(monkeypatch: pytest.MonkeyPatch) -> None:
     async def fake_fetch() -> FetchResult:
         return FetchResult(state="UP_TO_DATE")

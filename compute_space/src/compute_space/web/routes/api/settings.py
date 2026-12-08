@@ -183,10 +183,6 @@ async def check_for_updates() -> CheckUpdatesResponse:
     if not migration_status.ok:
         return CheckUpdatesResponse(state=UpdateState.ERROR, error=migration_status.message)
 
-    if migration_status.reboot_pending and fetch_result.state == "UP_TO_DATE":
-        # Installed system updates are waiting on a reboot, which the Update button's walk ends with.
-        return CheckUpdatesResponse(state=UpdateState.UPDATE_AVAILABLE)
-
     state = _GIT_STATE_TO_UPDATE_STATE.get(fetch_result.state)
     if state is None:
         return CheckUpdatesResponse(state=UpdateState.ERROR, error=f"Unknown git state: {fetch_result.state}")
