@@ -530,12 +530,14 @@ let savedUsername = '';
 // empty values authoritatively.
 const usernameError = window.OpenHostUsername.usernameError;
 
-// The page renders the saved username into the input.
+// The page renders the saved username into the input. defaultValue, since a browser may have restored unsaved text
+// into it.
 function initOwnerUsername() {
   const input = document.getElementById('username-input');
   const btn = document.getElementById('set-username-btn');
   const msg = document.getElementById('username-msg');
-  savedUsername = input.value;
+  savedUsername = input.defaultValue;
+  input.value = savedUsername;
   input.addEventListener('input', () => {
     const v = input.value.trim();
     const err = usernameError(v);

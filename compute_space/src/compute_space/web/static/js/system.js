@@ -165,9 +165,8 @@ function updateStorageStatus(refresh) {
     .then(function(data) {
       renderStorageStatus(data);
     })
-    .catch(function() {
-      // A failed refresh keeps the last status.
-      if (storageLoaded) return;
+    .catch(function(err) {
+      if (storageLoaded) throw err;
       dom.replace(document.getElementById('storage-body'), messageRow(2, 'Could not load storage status.', 'error'));
     });
 }

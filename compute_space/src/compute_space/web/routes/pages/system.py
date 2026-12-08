@@ -2,13 +2,14 @@ import sqlite3
 from typing import Any
 from typing import AnyStr
 
-import msgspec
 from litestar import Router
 from litestar import WebSocket
 from litestar import get
 from litestar import websocket
 from litestar.di import NamedDependency
 from litestar.response import Template
+from litestar.serialization import decode_json
+from litestar.serialization import encode_json
 
 from compute_space.config import Config
 from compute_space.core.storage import latest_usage_snapshot
@@ -27,8 +28,8 @@ def system_page(config: NamedDependency[Config], db: NamedDependency[sqlite3.Con
     return Template(
         template_name="system.html",
         context={
-            "listening_ports": msgspec.to_builtins(listening_ports_response(db)),
-            "storage_status": msgspec.to_builtins(latest_usage_snapshot(config)),
+            "listening_ports": decode_json(encode_json(listening_ports_response(db))),
+            "storage_status": decode_json(encode_json(latest_usage_snapshot(config))),
         },
     )
 

@@ -1,11 +1,12 @@
 import sqlite3
 
 import attr
-import msgspec
 from litestar import Router
 from litestar import get
 from litestar.di import NamedDependency
 from litestar.response import Template
+from litestar.serialization import decode_json
+from litestar.serialization import encode_json
 
 from compute_space.config import Config
 from compute_space.core import archive_backend
@@ -60,7 +61,7 @@ async def settings_page(config: NamedDependency[Config], db: NamedDependency[sql
             "owner_username": read_owner_username(db),
             "connect_imbue_available": bool(get_connect_base_url(db)),
             "connect_imbue_connected": get_instance_identity(db, config) is not None,
-            "page_data": msgspec.to_builtins(data),
+            "page_data": decode_json(encode_json(data)),
         },
     )
 
