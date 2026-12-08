@@ -449,7 +449,9 @@ def _finish_walk(monkeypatch: pytest.MonkeyPatch, status: RebootStatus | Excepti
 def test_walk_reboots_instead_of_restarting_when_updates_need_it(
     progress_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    ended = _finish_walk(monkeypatch, RebootStatus(required=True, pending=True, message="kernel", packages=["linux-base"]))
+    ended = _finish_walk(
+        monkeypatch, RebootStatus(required=True, pending=True, message="kernel", packages=["linux-base"])
+    )
     assert ended == ["reboot"]
     entries = updater_progress.read_entries()
     # Still the non-terminal "restarting": the compute_space that boots next appends "done".
@@ -458,7 +460,9 @@ def test_walk_reboots_instead_of_restarting_when_updates_need_it(
 
 
 def test_walk_restarts_when_no_reboot_is_pending(progress_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert _finish_walk(monkeypatch, RebootStatus(required=True, pending=False, message="held", packages=["linux-base"])) == ["start"]
+    assert _finish_walk(
+        monkeypatch, RebootStatus(required=True, pending=False, message="held", packages=["linux-base"])
+    ) == ["start"]
 
 
 def test_walk_restarts_when_the_reboot_is_refused(progress_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
