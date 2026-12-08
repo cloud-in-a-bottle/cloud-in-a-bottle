@@ -31,11 +31,12 @@ def _dpkg_locked() -> bool:
 
 
 def _reason_to_wait() -> str | None:
-    if _dpkg_locked():
-        return "package updates are being installed"
     audit = subprocess.run(["dpkg", "--audit"], capture_output=True, text=True, timeout=60)
     if audit.returncode != 0 or audit.stdout.strip():
         return "some packages are not fully installed"
+    # Last, so the lock is read as close to the reboot as it can be.
+    if _dpkg_locked():
+        return "package updates are being installed"
     return None
 
 
