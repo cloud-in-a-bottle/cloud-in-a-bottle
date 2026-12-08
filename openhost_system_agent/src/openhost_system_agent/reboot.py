@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime
+import os
 import subprocess
 import time
 from pathlib import Path
@@ -27,6 +28,10 @@ SHUTDOWN_WAIT = datetime.timedelta(minutes=5)
 _APT_UNITS = ("apt-daily.service", "apt-daily-upgrade.service")
 # Both are oneshot units, which sit in "activating" for as long as they run, so `systemctl is-active` misses them.
 _RUNNING_STATES = ("active", "activating", "deactivating", "reloading")
+# Held by apt and dpkg for as long as they change packages, however they were started. Read from /proc/locks rather
+# than by taking them, which could make a starting apt fail.
+_DPKG_LOCKS = (Path("/var/lib/dpkg/lock-frontend"), Path("/var/lib/dpkg/lock"))
+_PROC_LOCKS = Path("/proc/locks")
 
 
 def _last_reboot_path() -> Path:
@@ -56,6 +61,18 @@ def _packages() -> list[str]:
         return []
 
 
+def _dpkg_locked() -> bool:
+    ids = set()
+    for path in _DPKG_LOCKS:
+        try:
+            st = path.stat()
+        except FileNotFoundError:
+            continue
+        # /proc/locks names a file as MAJOR:MINOR:INODE, the device numbers in two-digit hex.
+        ids.add(f"{os.major(st.st_dev):02x}:{os.minor(st.st_dev):02x}:{st.st_ino}")
+    return any(field in ids for line in _PROC_LOCKS.read_text().splitlines() for field in line.split())
+
+
 def _package_work_in_progress() -> str | None:
     """Why packages aren't in a state to reboot into, or None when they are."""
     states = subprocess.run(
@@ -65,7 +82,7 @@ def _package_work_in_progress() -> str | None:
         check=True,
         timeout=30,
     ).stdout.split()
-    if any(state in _RUNNING_STATES for state in states):
+    if any(state in _RUNNING_STATES for state in states) or _dpkg_locked():
         return "package updates are being installed"
     audit = subprocess.run(["dpkg", "--audit"], capture_output=True, text=True, timeout=60)
     if audit.returncode != 0 or audit.stdout.strip():

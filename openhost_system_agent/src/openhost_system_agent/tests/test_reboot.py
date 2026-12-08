@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime
+import fcntl
 import subprocess
 from pathlib import Path
 
@@ -54,6 +55,9 @@ def host(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Host:
     fake = _Host()
     monkeypatch.setattr("openhost_system_agent.reboot.subprocess.run", fake.run)
     monkeypatch.setattr("openhost_system_agent.reboot.time.sleep", _shut_down)
+    lock = tmp_path / "lock-frontend"
+    lock.write_text("")
+    monkeypatch.setattr(reboot, "_DPKG_LOCKS", (lock, tmp_path / "missing-lock"))
     return fake
 
 
@@ -85,6 +89,18 @@ def test_package_work_in_progress_holds_the_reboot(host: _Host, state: str) -> N
     status = reboot.get_reboot_status(_NOW)
     assert not status.pending
     assert "being installed" in status.message
+
+
+def test_a_held_dpkg_lock_holds_the_reboot(host: _Host) -> None:
+    # apt run by hand, outside the apt units, holds the lock while it works.
+    _require_reboot()
+    assert reboot.get_reboot_status(_NOW).pending
+    with open(reboot._DPKG_LOCKS[0], "w") as f:
+        fcntl.lockf(f, fcntl.LOCK_EX)
+        status = reboot.get_reboot_status(_NOW)
+    assert status.required and not status.pending
+    assert "being installed" in status.message
+    assert reboot.get_reboot_status(_NOW).pending
 
 
 def test_half_installed_packages_hold_the_reboot(host: _Host) -> None:
