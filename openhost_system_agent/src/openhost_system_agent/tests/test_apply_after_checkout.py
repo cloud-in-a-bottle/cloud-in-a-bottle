@@ -374,48 +374,6 @@ def progress_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
-def test_main_records_restarting_not_done(progress_dir: Path) -> None:
-    # The pre-start record must be the NON-terminal "restarting": the terminal
-    # "done" is appended by the freshly booted compute_space, so the /updating
-    # page can't finish against the old instance right before it dies.
-    def _ok(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
-        return subprocess.CompletedProcess(args=[], returncode=0)
-
-    with (
-        patch.object(aac, "_ensure_repo_trusted"),
-        patch.object(aac, "apply_system_migrations"),
-        patch.object(aac, "reclaim_host_ownership"),
-        patch.object(aac, "start_openhost") as mock_start,
-        patch("openhost_system_agent.apply_after_checkout.subprocess.run", side_effect=_ok),
-        patch.object(aac, "_next_step", return_value=None),
-    ):
-        aac.main()
-
-    entries = updater_progress.read_entries()
-    assert entries, "expected progress entries"
-    assert entries[-1]["phase"] == updater_progress.Phase.RESTARTING
-    assert updater_progress.is_terminal(entries) is False
-    # The record must land BEFORE the start, so the page shows it while the
-    # instance is still coming up rather than after it is already back.
-    assert mock_start.called
-
-
-def test_main_records_failed_on_unhandled_error(progress_dir: Path) -> None:
-    # Any unhandled failure must leave a terminal "failed" entry or the
-    # /updating page would spin forever with no explanation.
-    with (
-        patch.object(aac, "_ensure_repo_trusted"),
-        patch.object(aac, "reclaim_host_ownership"),
-        patch.object(aac, "apply_system_migrations", side_effect=RuntimeError("migration blew up")),
-    ):
-        with pytest.raises(RuntimeError, match="migration blew up"):
-            aac.main()
-
-    entries = updater_progress.read_entries()
-    assert entries[-1]["phase"] == updater_progress.Phase.FAILED
-    assert "migration blew up" in str(entries[-1]["message"])
-
-
 def _finish_walk(monkeypatch: pytest.MonkeyPatch, status: RebootStatus | Exception, reboots: bool = True) -> list[str]:
     """Run a walk that is already on its destination, returning how it ended."""
     ended: list[str] = []
@@ -446,6 +404,34 @@ def _finish_walk(monkeypatch: pytest.MonkeyPatch, status: RebootStatus | Excepti
     return ended
 
 
+def test_main_records_restarting_not_done(progress_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The pre-start record must be the NON-terminal "restarting": the terminal
+    # "done" is appended by the freshly booted compute_space, so the /updating
+    # page can't finish against the old instance right before it dies.
+    assert _finish_walk(monkeypatch, RebootStatus(required=False, pending=False, message="none")) == ["start"]
+
+    entries = updater_progress.read_entries()
+    assert entries, "expected progress entries"
+    assert entries[-1]["phase"] == updater_progress.Phase.RESTARTING
+    assert updater_progress.is_terminal(entries) is False
+
+
+def test_main_records_failed_on_unhandled_error(progress_dir: Path) -> None:
+    # Any unhandled failure must leave a terminal "failed" entry or the
+    # /updating page would spin forever with no explanation.
+    with (
+        patch.object(aac, "_ensure_repo_trusted"),
+        patch.object(aac, "reclaim_host_ownership"),
+        patch.object(aac, "apply_system_migrations", side_effect=RuntimeError("migration blew up")),
+    ):
+        with pytest.raises(RuntimeError, match="migration blew up"):
+            aac.main()
+
+    entries = updater_progress.read_entries()
+    assert entries[-1]["phase"] == updater_progress.Phase.FAILED
+    assert "migration blew up" in str(entries[-1]["message"])
+
+
 def test_walk_reboots_instead_of_restarting_when_updates_need_it(
     progress_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -459,7 +445,7 @@ def test_walk_reboots_instead_of_restarting_when_updates_need_it(
     assert "Rebooting" in str(entries[-1]["message"])
 
 
-def test_walk_restarts_when_no_reboot_is_pending(progress_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_walk_restarts_when_the_reboot_is_held(progress_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert _finish_walk(
         monkeypatch, RebootStatus(required=True, pending=False, message="held", packages=["linux-base"])
     ) == ["start"]

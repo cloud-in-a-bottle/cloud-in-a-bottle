@@ -342,6 +342,17 @@ def test_apply_is_running_reads_active_state(monkeypatch: pytest.MonkeyPatch) ->
     assert "is-active" not in calls[0]
 
 
+def test_any_unit_running_counts_each_unit(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A oneshot unit (apt-daily-upgrade, say) sits in "activating" for as long as it runs.
+    for out, expected in (
+        ("inactive\nactivating\n", True),
+        ("inactive\ndeactivating\n", True),
+        ("inactive\ninactive\n", False),
+    ):
+        monkeypatch.setattr("openhost_system_agent.detach.subprocess.run", lambda *a, _o=out, **k: _ok(_o))
+        assert detach_mod.any_unit_running("a.service", "b.service") is expected, out
+
+
 def test_apply_is_running_false_when_systemctl_is_unusable(monkeypatch: pytest.MonkeyPatch) -> None:
     # Unknown state must not block updates; systemd-run's name collision is the
     # real guard.

@@ -13,20 +13,20 @@ from openhost_system_agent.updater import paths as updater_paths
 
 
 class _Host:
-    """Stands in for systemctl and dpkg, recording what was run."""
+    """Stands in for systemd and dpkg, recording what was run."""
 
     def __init__(self) -> None:
-        self.apt_state = "inactive"
+        self.apt_running = False
         self.audit = ""
         self.reboot_returncode = 0
         self.calls: list[list[str]] = []
 
+    def units_running(self, *units: str) -> bool:
+        assert units == reboot._APT_UNITS
+        return self.apt_running
+
     def run(self, cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
         self.calls.append(cmd)
-        if cmd[:2] == ["systemctl", "show"]:
-            # One state per unit asked about; the upgrade unit is the one that installs.
-            states = ["inactive"] * (len(cmd) - 5) + [self.apt_state]
-            return subprocess.CompletedProcess(cmd, 0, stdout="\n".join(states) + "\n", stderr="")
         if cmd == ["dpkg", "--audit"]:
             return subprocess.CompletedProcess(cmd, 0, stdout=self.audit, stderr="")
         if cmd == ["systemctl", "reboot"]:
@@ -53,6 +53,7 @@ def host(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Host:
     monkeypatch.setattr(reboot, "REBOOT_REQUIRED_PKGS_PATH", tmp_path / "reboot-required.pkgs")
     fake = _Host()
     monkeypatch.setattr("openhost_system_agent.reboot.subprocess.run", fake.run)
+    monkeypatch.setattr(reboot, "any_unit_running", fake.units_running)
     monkeypatch.setattr("openhost_system_agent.reboot.time.sleep", _shut_down)
     lock = tmp_path / "lock-frontend"
     lock.write_text("")
@@ -86,11 +87,9 @@ def test_flag_makes_a_reboot_pending(host: _Host) -> None:
     assert status.packages == ["linux-base", "linux-image-6.8.0-90-generic"]
 
 
-@pytest.mark.parametrize("state", ["activating", "active", "deactivating"])
-def test_package_work_in_progress_holds_the_reboot(host: _Host, state: str) -> None:
-    # A running oneshot unit such as apt-daily-upgrade reports "activating".
+def test_running_apt_units_hold_the_reboot(host: _Host) -> None:
     _require_reboot()
-    host.apt_state = state
+    host.apt_running = True
     status = reboot.get_reboot_status()
     assert not status.pending
     assert "being installed" in status.message

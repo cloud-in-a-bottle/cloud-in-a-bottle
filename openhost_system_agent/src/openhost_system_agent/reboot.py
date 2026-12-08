@@ -8,6 +8,7 @@ from pathlib import Path
 
 from loguru import logger
 
+from openhost_system_agent.detach import any_unit_running
 from openhost_system_agent.protocol import RebootStatus
 from openhost_system_agent.updater.paths import updater_dir
 
@@ -26,8 +27,6 @@ SHUTDOWN_WAIT = datetime.timedelta(minutes=5)
 
 # Package work in progress: rebooting under dpkg can leave a kernel without its initramfs.
 _APT_UNITS = ("apt-daily.service", "apt-daily-upgrade.service")
-# Both are oneshot units, which sit in "activating" for as long as they run, so `systemctl is-active` misses them.
-_RUNNING_STATES = ("active", "activating", "deactivating", "reloading")
 # Held by apt and dpkg for as long as they change packages, however they were started. Read from /proc/locks rather
 # than by taking them, which could make a starting apt fail.
 _DPKG_LOCKS = (Path("/var/lib/dpkg/lock-frontend"), Path("/var/lib/dpkg/lock"))
@@ -75,14 +74,7 @@ def _dpkg_locked() -> bool:
 
 def _package_work_in_progress() -> str | None:
     """Why packages aren't in a state to reboot into, or None when they are."""
-    states = subprocess.run(
-        ["systemctl", "show", "--property=ActiveState", "--value", *_APT_UNITS],
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=30,
-    ).stdout.split()
-    if any(state in _RUNNING_STATES for state in states) or _dpkg_locked():
+    if any_unit_running(*_APT_UNITS) or _dpkg_locked():
         return "package updates are being installed"
     audit = subprocess.run(["dpkg", "--audit"], capture_output=True, text=True, timeout=60)
     if audit.returncode != 0 or audit.stdout.strip():
