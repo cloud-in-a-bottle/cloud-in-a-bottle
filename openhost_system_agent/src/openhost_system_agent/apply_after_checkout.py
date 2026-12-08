@@ -21,9 +21,10 @@ release candidate is the final hop when it is newer than the releases.
 Migrations run before `pixi install`, so a migration that upgrades the
 toolchain (e.g. pixi) takes effect before deps are installed.
 
-There is no structured output contract: success starts openhost and the
-migration log records what happened. Failure is a non-zero exit with the error on
-stderr — and the apply unit's ExecStopPost starts openhost either way.
+There is no structured output contract: success starts openhost (or reboots
+the host, which starts it on boot) and the migration log records what happened.
+Failure is a non-zero exit with the error on stderr — and the apply unit's
+ExecStopPost starts openhost either way.
 
 STABILITY CONTRACT: the prior tag's update.py execs this file by path and
 depends only on its exit code. Keep the path and that contract stable. Once
