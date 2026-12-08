@@ -20,7 +20,7 @@ REBOOT_REQUIRED_PKGS_PATH = Path("/run/reboot-required.pkgs")
 # rather than a loop.
 MIN_INTERVAL = datetime.timedelta(hours=12)
 # How long a requested reboot may take to stop the update walk before it counts as not happening. Far longer than
-# logind's delay-inhibitor limit (InhibitDelayMaxSec, 5s by default).
+# logind's delay-inhibitor limit (InhibitDelayMaxSec, 30s on Ubuntu).
 SHUTDOWN_WAIT = datetime.timedelta(minutes=5)
 
 # Package work in progress: rebooting under dpkg can leave a kernel without its initramfs.
