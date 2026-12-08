@@ -38,6 +38,14 @@ class _Host:
         return ["systemctl", "reboot"] in self.calls
 
 
+class _ShutDown(Exception):
+    """The shutdown stopping the walk while it waits."""
+
+
+def _shut_down(_seconds: float) -> None:
+    raise _ShutDown
+
+
 @pytest.fixture
 def host(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Host:
     monkeypatch.setenv(updater_paths.DATA_DIR_ENV, str(tmp_path / "data"))
@@ -45,6 +53,7 @@ def host(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Host:
     monkeypatch.setattr(reboot, "REBOOT_REQUIRED_PKGS_PATH", tmp_path / "reboot-required.pkgs")
     fake = _Host()
     monkeypatch.setattr("openhost_system_agent.reboot.subprocess.run", fake.run)
+    monkeypatch.setattr("openhost_system_agent.reboot.time.sleep", _shut_down)
     return fake
 
 
@@ -88,7 +97,9 @@ def test_half_installed_packages_hold_the_reboot(host: _Host) -> None:
 
 def test_reboot_records_itself_and_holds_the_next_one(host: _Host) -> None:
     _require_reboot()
-    assert reboot.reboot_host()
+    # The walk waits for the shutdown to stop it rather than returning, which would let its unit start openhost.
+    with pytest.raises(_ShutDown):
+        reboot.reboot_host()
     assert host.rebooted
     recorded = reboot._last_reboot()
     assert recorded is not None
@@ -99,6 +110,13 @@ def test_reboot_records_itself_and_holds_the_next_one(host: _Host) -> None:
     assert held.required and not held.pending
     assert "already rebooted" in held.message
     assert reboot.get_reboot_status(recorded + reboot.MIN_INTERVAL).pending
+
+
+def test_reboot_that_never_starts_falls_back_but_still_counts(host: _Host, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Held off by an inhibitor past the wait, say: the walk starts openhost, but the reboot may still come.
+    monkeypatch.setattr("openhost_system_agent.reboot.time.sleep", lambda _seconds: None)
+    assert not reboot.reboot_host()
+    assert reboot._last_reboot() is not None
 
 
 def test_refused_reboot_is_not_recorded(host: _Host) -> None:

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import datetime
 import subprocess
+import time
 from pathlib import Path
 
 from loguru import logger
@@ -15,9 +16,12 @@ from openhost_system_agent.updater.paths import updater_dir
 REBOOT_REQUIRED_PATH = Path("/run/reboot-required")
 REBOOT_REQUIRED_PKGS_PATH = Path("/run/reboot-required.pkgs")
 
-# A floor between update reboots, so a package that sets the flag again on every
-# boot costs at most one reboot per window rather than a loop.
+# A floor between update reboots, so a package that sets the flag again on every boot costs at most one reboot per window
+# rather than a loop.
 MIN_INTERVAL = datetime.timedelta(hours=12)
+# How long a requested reboot may take to stop the update walk before it counts as not happening. Far longer than
+# logind's delay-inhibitor limit (InhibitDelayMaxSec, 5s by default).
+SHUTDOWN_WAIT = datetime.timedelta(minutes=5)
 
 # Package work in progress: rebooting under dpkg can leave a kernel without its initramfs.
 _APT_UNITS = ("apt-daily.service", "apt-daily-upgrade.service")
@@ -81,10 +85,11 @@ def get_reboot_status(now: datetime.datetime | None = None) -> RebootStatus:
 
 
 def reboot_host() -> bool:
-    """Ask systemd to reboot. Returns False (having rebooted nothing) if it refused.
+    """Ask systemd to reboot and wait for the shutdown to stop this process. Returns False if no reboot happened.
 
-    `systemctl reboot` returns once the reboot job is queued, irreversibly, so the apply unit's ExecStopPost start of
-    openhost that follows is refused as conflicting with it rather than racing the shutdown.
+    `systemctl reboot` can return before the shutdown is queued: logind holds it while delay inhibitors (such as
+    unattended-upgrades' shutdown hook) finish. Returning then would end the apply unit, whose ExecStopPost would start
+    openhost ahead of the reboot, so wait here until the shutdown stops the unit.
     """
     path = _last_reboot_path()
     try:
@@ -104,4 +109,7 @@ def reboot_host() -> bool:
         logger.warning(f"systemctl reboot exited {result.returncode}: {result.stderr.strip()}")
         path.unlink(missing_ok=True)
         return False
-    return True
+    time.sleep(SHUTDOWN_WAIT.total_seconds())
+    # Keep the record: the reboot may still come, and the interval floor must count it.
+    logger.warning(f"the reboot did not start within {SHUTDOWN_WAIT}; starting openhost instead")
+    return False

@@ -68,7 +68,9 @@ async def _check_if_update_possible(now: datetime) -> AutoUpdateLastRun:
         if not reboot.pending:
             return AutoUpdateLastRun(at=now, outcome=AutoUpdateOutcome.UP_TO_DATE)
         return AutoUpdateLastRun(
-            at=now, outcome=AutoUpdateOutcome.STARTED, detail="Started a reboot to finish installing system updates."
+            at=now,
+            outcome=AutoUpdateOutcome.STARTED,
+            detail="Started an update to reboot and finish installing system updates.",
         )
     return AutoUpdateLastRun(at=now, outcome=AutoUpdateOutcome.STARTED)
 
