@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS apps (
     manifest_raw TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-    user_paths TEXT NOT NULL DEFAULT '[]'
+    guest_paths TEXT NOT NULL DEFAULT '[]'
 );
 
 CREATE TABLE IF NOT EXISTS app_databases (
@@ -50,34 +50,29 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_port_mappings_host_port ON app_port_mappin
 CREATE INDEX IF NOT EXISTS idx_apps_status ON apps(status);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_apps_app_id ON apps(app_id);
 
--- Invite links the owner hands out. Users who sign up through one can use its apps, and are deleted with it.
+-- One link per guest. Signing up through it creates the guest with the invite's apps (a JSON list of app ids) and
+-- deletes the invite.
 CREATE TABLE IF NOT EXISTS invites (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
     token_hash TEXT NOT NULL UNIQUE,
-    uses_left INTEGER NOT NULL,
+    app_ids TEXT NOT NULL,
     expires_at TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
-CREATE TABLE IF NOT EXISTS invite_apps (
-    invite_id INTEGER NOT NULL REFERENCES invites(id) ON DELETE CASCADE,
-    app_id TEXT NOT NULL REFERENCES apps(app_id) ON DELETE CASCADE,
-    PRIMARY KEY (invite_id, app_id)
-);
-
--- The owner is the one user without an invite_id; every other user signed up through an invite.
+-- One owner; every other user is a guest who signed up through an invite.
 CREATE TABLE IF NOT EXISTS users (
     user_id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    invite_id INTEGER REFERENCES invites(id) ON DELETE CASCADE
+    role TEXT NOT NULL DEFAULT 'owner' CHECK (role IN ('owner', 'guest'))
 );
-CREATE UNIQUE INDEX IF NOT EXISTS users_one_owner ON users((invite_id IS NULL)) WHERE invite_id IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS users_one_owner ON users(role) WHERE role = 'owner';
 
--- Apps the owner shared with one user directly, on top of what their invite shares.
-CREATE TABLE IF NOT EXISTS user_apps (
+-- The apps each guest may use.
+CREATE TABLE IF NOT EXISTS guest_apps (
     user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
     app_id TEXT NOT NULL REFERENCES apps(app_id) ON DELETE CASCADE,
     PRIMARY KEY (user_id, app_id)

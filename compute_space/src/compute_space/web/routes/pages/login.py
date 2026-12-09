@@ -18,7 +18,7 @@ from compute_space.core.auth.auth import create_password_session
 from compute_space.core.auth.auth import revoke_session
 from compute_space.core.auth.rate_limit import RateLimiter
 from compute_space.core.domains import Domain
-from compute_space.web.auth.auth import require_owner_or_user_auth
+from compute_space.web.auth.auth import require_owner_or_guest_auth
 from compute_space.web.auth.auth import verify_owner_auth
 from compute_space.web.auth.cookies import build_session_cookie
 from compute_space.web.auth.cookies import clear_session_cookie
@@ -46,6 +46,18 @@ def _validated_next(next_url: str, db: sqlite3.Connection) -> str | None:
     return None
 
 
+def _has_guests(db: sqlite3.Connection) -> bool:
+    return db.execute("SELECT 1 FROM users WHERE role = 'guest'").fetchone() is not None
+
+
+def _login_page(db: sqlite3.Connection, next_url: str, as_guest: bool, **context: str) -> Template:
+    """The owner's password-only form, or with ``as_guest`` a guest's username and password form."""
+    return Template(
+        template_name="login.html",
+        context={"next": next_url, "as_guest": as_guest, "has_guests": _has_guests(db), **context},
+    )
+
+
 @get("/login")
 async def login_get(
     request: Request[Any, Any, Any],
@@ -56,7 +68,7 @@ async def login_get(
         verify_owner_auth(request)
         return Redirect(path=_validated_next(next_param, db) or "/")
     except NotAuthorizedException:
-        return Template(template_name="login.html", context={"next": next_param})
+        return _login_page(db, next_param, as_guest=request.query_params.get("as") == "guest")
 
 
 @post("/login", status_code=200)
@@ -65,20 +77,21 @@ async def login_post(
     db: NamedDependency[sqlite3.Connection],
 ) -> Response[Any]:
     form = await request.form()
-    username = form.get("username", "").strip()
+    as_guest = form.get("as") == "guest"
+    username = form.get("username", "").strip() if as_guest else ""
     password = form.get("password")
     next_url = form.get("next", "")
-    context = {"next": next_url, "username": username}
     client = resolve_forwarded_for(request) or ""
     if _failed_logins.is_limited(client):
-        return Template(template_name="login.html", context={**context, "error": "Too many attempts, try again later"})
-    if not username:
-        return Template(template_name="login.html", context={**context, "error": "Enter your username"})
+        return _login_page(db, next_url, as_guest, username=username, error="Too many attempts, try again later")
+    if as_guest and not username:
+        return _login_page(db, next_url, as_guest, error="Enter your username")
     if not isinstance(password, str) or not (
-        session_token := await asyncio.to_thread(create_password_session, username, password)
+        session_token := await asyncio.to_thread(create_password_session, username or None, password)
     ):
         _failed_logins.hit(client)
-        return Template(template_name="login.html", context={**context, "error": "Invalid username or password"})
+        error = "Invalid username or password" if as_guest else "Invalid password"
+        return _login_page(db, next_url, as_guest, username=username, error=error)
 
     dest = _validated_next(next_url, db) or "/"
     response = Redirect(path=dest)
@@ -89,7 +102,7 @@ async def login_post(
     return response
 
 
-@post("/logout", status_code=200, guards=[require_owner_or_user_auth])
+@post("/logout", status_code=200, guards=[require_owner_or_guest_auth])
 async def logout(
     request: Request[Any, Any, Any],
     db: NamedDependency[sqlite3.Connection],

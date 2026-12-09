@@ -24,8 +24,8 @@ from compute_space.core.logging import logger
 from compute_space.core.proxy_target import LocalPort
 from compute_space.db import get_db
 from compute_space.web.auth.auth import auth_required_response
+from compute_space.web.auth.auth import verify_guest_auth
 from compute_space.web.auth.auth import verify_owner_auth
-from compute_space.web.auth.auth import verify_user_auth
 from compute_space.web.auth.confirm_navigation import NavigationConfirmationRequired
 from compute_space.web.helpers.app_starting import app_starting_response
 from compute_space.web.helpers.proxy import proxy_http_request
@@ -206,8 +206,8 @@ class SubdomainProxyMiddleware:
 
         try:
             # Allow cross-site navigations into apps, eg OAuth callbacks.
-            if user := verify_user_auth(connection, app=app, allow_cross_site_navigation=True):
-                user_id, username = user.user_id, user.username
+            if guest := verify_guest_auth(connection, app=app, allow_cross_site_navigation=True):
+                user_id, username = guest.user_id, guest.username
             else:
                 verify_owner_auth(connection, allow_cross_site_navigation=True)
                 extra_headers.append(IS_OWNER_HEADER)
@@ -219,7 +219,7 @@ class SubdomainProxyMiddleware:
             raw_path = scope.get("raw_path")
             if not app.public_paths or raw_path is None or not is_public_request_path(app, raw_path):
                 # Match a missing app's response so unauthorized callers cannot discover fully private apps.
-                # A Continue page is only offered on a valid owner cookie, or a user's for an app shared with them,
+                # A Continue page is only offered on a valid owner cookie, or a guest's for an app shared with them,
                 # so it reveals nothing.
                 if not app.public_paths and not isinstance(exc, NavigationConfirmationRequired):
                     await _send_not_found(scope, receive, send)

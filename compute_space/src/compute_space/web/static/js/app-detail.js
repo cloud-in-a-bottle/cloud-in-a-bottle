@@ -165,13 +165,13 @@ function showToast(message, actions) {
     return toast;
 }
 
-function saveAppUsers() {
-  var status = document.getElementById('app-users-status');
+function saveAppGuests() {
+  var status = document.getElementById('app-guests-status');
   var userIds = Array.prototype.map.call(
-    document.querySelectorAll('input[name="app-user"]:checked:not(:disabled)'),
+    document.querySelectorAll('input[name="app-guest"]:checked'),
     function(el) { return parseInt(el.value, 10); });
   status.textContent = 'Saving…';
-  fetch(config.appUsersUrl, {
+  fetch(config.appGuestsUrl, {
     method: 'PUT',
     credentials: 'same-origin',
     headers: {'Content-Type': 'application/json'},
@@ -179,7 +179,7 @@ function saveAppUsers() {
   })
     .then(readJsonResponse)
     .then(function(res) {
-      status.textContent = res.ok ? 'Saved.' : responseErrorMessage(res.data, 'Failed to save users');
+      status.textContent = res.ok ? 'Saved.' : responseErrorMessage(res.data, 'Failed to save guests');
     });
 }
 

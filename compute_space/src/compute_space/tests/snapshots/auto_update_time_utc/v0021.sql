@@ -50,7 +50,7 @@ CREATE TABLE "apps" (
                 manifest_raw TEXT,
                 created_at TEXT NOT NULL DEFAULT (datetime('now')),
                 updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-            , links TEXT NOT NULL DEFAULT '[]', cpu_cores REAL NOT NULL DEFAULT 0.1, user_paths TEXT NOT NULL DEFAULT '[]');
+            , links TEXT NOT NULL DEFAULT '[]', cpu_cores REAL NOT NULL DEFAULT 0.1, guest_paths TEXT NOT NULL DEFAULT '[]');
 CREATE TABLE "archive_backend" (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     backend TEXT NOT NULL DEFAULT 'local' CHECK(backend IN ('disabled', 'local', 's3')),
@@ -73,16 +73,16 @@ CREATE TABLE domains (
     error_message TEXT,
     created_at    TEXT NOT NULL DEFAULT (datetime('now'))
 );
-CREATE TABLE invite_apps (
-    invite_id INTEGER NOT NULL REFERENCES invites(id) ON DELETE CASCADE,
+CREATE TABLE guest_apps (
+    user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
     app_id TEXT NOT NULL REFERENCES apps(app_id) ON DELETE CASCADE,
-    PRIMARY KEY (invite_id, app_id)
+    PRIMARY KEY (user_id, app_id)
 );
 CREATE TABLE invites (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
     token_hash TEXT NOT NULL UNIQUE,
-    uses_left INTEGER NOT NULL,
+    app_ids TEXT NOT NULL,
     expires_at TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -125,21 +125,16 @@ CREATE TABLE settings (
 INSERT INTO "settings" VALUES('auto_update_enabled','0');
 INSERT INTO "settings" VALUES('auto_update_time','14:30');
 INSERT INTO "settings" VALUES('auto_update_timezone','UTC');
-CREATE TABLE user_apps (
-    user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-    app_id TEXT NOT NULL REFERENCES apps(app_id) ON DELETE CASCADE,
-    PRIMARY KEY (user_id, app_id)
-);
 CREATE TABLE users (
     user_id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
-, invite_id INTEGER REFERENCES invites(id) ON DELETE CASCADE);
+, role TEXT NOT NULL DEFAULT 'owner' CHECK (role IN ('owner', 'guest')));
 CREATE INDEX idx_apps_status ON apps(status);
 CREATE UNIQUE INDEX idx_apps_app_id ON apps(app_id);
 CREATE UNIQUE INDEX idx_port_mappings_host_port ON app_port_mappings(host_port);
 CREATE INDEX sessions_user_id_idx ON sessions(user_id);
 CREATE UNIQUE INDEX idx_domains_one_primary ON domains(is_primary) WHERE is_primary = 1;
-CREATE UNIQUE INDEX users_one_owner ON users((invite_id IS NULL)) WHERE invite_id IS NULL;
+CREATE UNIQUE INDEX users_one_owner ON users(role) WHERE role = 'owner';
 COMMIT;

@@ -9,7 +9,7 @@
 <p class="desc">Apps shared with you:</p>
 <ul>
   {% for app in apps %}
-  <li><a href="{{ app_url(app.name) }}{{ app.user_paths[0].lstrip('/') }}">{{ app.name }}</a></li>
+  <li><a href="{{ app_url(app.name) }}{{ app.guest_paths[0].lstrip('/') }}">{{ app.name }}</a></li>
   {% endfor %}
 </ul>
 {% else %}

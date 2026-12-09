@@ -5,20 +5,29 @@
 {% block title_suffix %} - Login{% endblock %}
 
 {% block content %}
-<h2>Log in</h2>
+{%- set next_query = ("&next=" ~ (next | urlencode)) if next else "" %}
+<h2>{% if as_guest %}Guest login{% elif has_guests %}Owner login{% else %}Log in{% endif %}</h2>
 {% if error %}{{ msg(error, tone="error") }}{% endif %}
 <form method="post">
   <input type="hidden" name="next" value="{{ next }}">
+  {% if as_guest %}
+  <input type="hidden" name="as" value="guest">
   {% call field("Username", "username") %}
     <input type="text" id="username" name="username" autocomplete="username" value="{{ username or '' }}" required
            {%- if not username %} autofocus{% endif %}>
   {% endcall %}
+  {% endif %}
   {% call field("Password", "password") %}
     <input type="password" id="password" name="password" autocomplete="current-password" required
-           {%- if username %} autofocus{% endif %}>
+           {%- if not as_guest or username %} autofocus{% endif %}>
   {% endcall %}
   <div class="actions">
     {{ button("Log in", variant="primary", type="submit") }}
   </div>
 </form>
+{% if as_guest %}
+<p class="hint"><a href="/login{{ ('?' ~ next_query[1:]) if next_query else '' }}">Log in as the owner</a></p>
+{% elif has_guests %}
+<p class="hint">Not the owner? <a href="/login?as=guest{{ next_query }}">Log in as another user</a></p>
+{% endif %}
 {% endblock %}
