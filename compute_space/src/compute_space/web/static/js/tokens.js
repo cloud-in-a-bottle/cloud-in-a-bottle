@@ -6,29 +6,31 @@ function deleteTokenButton(t) {
   return dom.iconButton('trash', 'Delete token ' + t.name, function() { deleteToken(t.id); });
 }
 
+function renderTokens(tokens) {
+  var tbody = document.getElementById('tokens-body');
+  var wrap = document.getElementById('tokens-table-wrap');
+  var noTokens = document.getElementById('no-tokens');
+  if (!tokens.length) { wrap.hidden = true; noTokens.hidden = false; return; }
+  wrap.hidden = false;
+  noTokens.hidden = true;
+  dom.replace(tbody, tokens.map(function(t) {
+    return dom.el('tr', {class: t.expired ? 'is-expired' : null}, [
+      dom.el('td', {text: t.name}),
+      dom.el('td', {text: t.created_at}),
+      dom.el('td', null, t.expires_at
+        ? (t.expired
+            ? dom.el('span', {class: 'msg msg--error', text: 'Expired', title: t.expires_at})
+            : t.expires_at)
+        : dom.el('span', {class: 'muted', text: 'Never'})),
+      dom.el('td', {class: 'col-actions'}, deleteTokenButton(t)),
+    ]);
+  }));
+}
+
 function loadTokens() {
   fetch(TOKENS_URL, {credentials: 'same-origin'})
     .then(function(r) { return r.json(); })
-    .then(function(tokens) {
-      var tbody = document.getElementById('tokens-body');
-      var wrap = document.getElementById('tokens-table-wrap');
-      var noTokens = document.getElementById('no-tokens');
-      if (!tokens.length) { wrap.hidden = true; noTokens.hidden = false; return; }
-      wrap.hidden = false;
-      noTokens.hidden = true;
-      dom.replace(tbody, tokens.map(function(t) {
-        return dom.el('tr', {class: t.expired ? 'is-expired' : null}, [
-          dom.el('td', {text: t.name}),
-          dom.el('td', {text: t.created_at}),
-          dom.el('td', null, t.expires_at
-            ? (t.expired
-                ? dom.el('span', {class: 'msg msg--error', text: 'Expired', title: t.expires_at})
-                : t.expires_at)
-            : dom.el('span', {class: 'muted', text: 'Never'})),
-          dom.el('td', {class: 'col-actions'}, deleteTokenButton(t)),
-        ]);
-      }));
-    });
+    .then(renderTokens);
 }
 
 function createToken() {
@@ -61,5 +63,5 @@ function deleteToken(id) {
     .then(function() { loadTokens(); });
 }
 
-loadTokens();
+renderTokens(JSON.parse(document.getElementById('settings-data').textContent).tokens);
 document.getElementById('token-name').value = 'token-' + Math.random().toString(36).slice(2, 8);

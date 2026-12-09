@@ -1007,11 +1007,14 @@ th.sortable:hover {
 
 /* ── Usage charts (system info) ─────────────────────────────────────── */
 
+/* Equal columns, so each chart's size is set by the page width and never by
+   what it holds: a chart that loads, or shows a short message instead of a
+   donut, doesn't reflow the row. Four fit across the content column. */
 .usage-charts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--space-7);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  align-items: start;
+  gap: var(--space-6);
   margin: var(--space-2) 0;
 }
 
@@ -1022,6 +1025,21 @@ th.sortable:hover {
 .usage-chart h3 {
   margin: 0 0 var(--space-1);
   font-size: var(--text-body-md);
+}
+
+/* The donut's square, whatever the chart holds: the donut or a message. */
+.usage-chart__body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 200px;
+  aspect-ratio: 1;
+  margin: 0 auto;
+}
+
+.usage-chart__body .usage-pie {
+  width: 100%;
+  height: 100%;
 }
 
 /* ── Info tip ───────────────────────────────────────────────────────── */

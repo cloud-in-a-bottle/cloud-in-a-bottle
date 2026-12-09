@@ -101,11 +101,12 @@ def _scan_page(page: Page, axe: Axe, base_url: str, path: str) -> list[str]:
     elif path == "/system/":
         page.wait_for_function(
             """() => ['storage-usage-chart', 'cpu-usage-chart', 'mem-usage-chart',
-                       'swap-usage-chart', 'storage-body', 'ports-body', 'cs-logs']
+                       'swap-usage-chart', 'ports-body', 'cs-logs']
               .every(id => {
                 const text = document.getElementById(id).textContent.trim();
                 return text && !text.startsWith('Loading');
-              })"""
+              })
+              && !document.getElementById('storage-body').textContent.includes('Loading')"""
         )
     elif path == "/diagnostics/":
         page.wait_for_function("() => !document.getElementById('diag-json').textContent.startsWith('Loading')")

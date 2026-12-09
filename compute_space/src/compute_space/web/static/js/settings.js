@@ -30,7 +30,10 @@ function renderUpdateStatus(text, tone, detail, buttons) {
 // can react to it, or null when the check itself failed.
 async function checkForUpdates() {
   clearError();
-  renderUpdateStatus('Checking for updates\u2026');
+  // Keeps the button row the result will have, so the panel holds its height while the check runs.
+  const pending = updateButton('Check again');
+  pending.disabled = true;
+  renderUpdateStatus('Checking for updates\u2026', null, null, [pending]);
 
   try {
     const resp = await fetch('/api/settings/update');
@@ -179,7 +182,7 @@ function renderRemoteChannel() {
   const warning = document.getElementById('remote-channel-warning');
   const value = input.value.trim();
   if (!value) {
-    channel.hidden = true;
+    dom.hideMessage(channel);
     warning.hidden = true;
     btn.disabled = true;
     return;
@@ -217,6 +220,8 @@ async function loadRemote() {
     renderAutoUpdate();
   } catch (e) {
     input.placeholder = '';
+    dom.hideMessage(document.getElementById('remote-channel'));
+    document.getElementById('prereleases-field').hidden = true;
     const msg = document.getElementById('remote-msg');
     dom.setMessage(msg, 'Failed to load current remote. Reload the page to retry.', 'error');
   }
@@ -280,6 +285,7 @@ function renderPrereleases() {
   if (savedChannel === null) return;
   document.getElementById('prereleases-field').hidden = savedChannel !== 'tags';
   document.getElementById('prereleases-enabled').checked = savedPrereleases;
+  document.getElementById('prereleases-enabled').disabled = false;
   document.getElementById('prereleases-enabled').indeterminate = Boolean(savedPrereleasesError);
   const msg = document.getElementById('prereleases-msg');
   if (savedPrereleasesError) {
@@ -369,7 +375,12 @@ function renderAutoUpdate() {
   zone.disabled = time.disabled;
   document.getElementById('auto-update-paused').hidden = !paused;
   document.getElementById('auto-update-row').classList.toggle('field-row--disabled', paused && !appsOn);
+  renderAutoUpdateLastRun();
+}
 
+// Separate from renderAutoUpdate, which waits for the remote too: the last run only needs the auto-update settings.
+function renderAutoUpdateLastRun() {
+  if (autoUpdate === null) return;
   const last = document.getElementById('auto-update-last');
   if (autoUpdate.last_run_at) {
     const at = new Date(autoUpdate.last_run_at);
@@ -383,19 +394,6 @@ function renderAutoUpdate() {
     last.hidden = false;
   } else {
     last.hidden = true;
-  }
-}
-
-async function loadAutoUpdate() {
-  try {
-    const resp = await fetch('/api/settings/auto-update');
-    if (!resp.ok) throw new Error('failed to load');
-    autoUpdate = await resp.json();
-    renderAutoUpdate();
-    renderRemoteChannel();
-  } catch (e) {
-    const msg = document.getElementById('auto-update-msg');
-    dom.setMessage(msg, 'Failed to load automatic update settings. Reload the page to retry.', 'error');
   }
 }
 
@@ -426,19 +424,6 @@ function renderAppAutoUpdate() {
     listOf('needs_approval', 'Needs your approval (open the app and update it):'),
     listOf('failed', 'Failed:'),
   ]);
-}
-
-async function loadAppAutoUpdate() {
-  try {
-    const resp = await fetch('/api/settings/app-auto-update');
-    if (!resp.ok) throw new Error('failed to load');
-    appAutoUpdate = await resp.json();
-    renderAppAutoUpdate();
-    renderAutoUpdate();
-  } catch (e) {
-    const msg = document.getElementById('app-auto-update-msg');
-    dom.setMessage(msg, 'Failed to load automatic app update settings. Reload the page to retry.', 'error');
-  }
 }
 
 async function saveAppAutoUpdate() {
@@ -545,45 +530,28 @@ let savedUsername = '';
 // empty values authoritatively.
 const usernameError = window.OpenHostUsername.usernameError;
 
-async function loadOwnerUsername() {
+// The page renders the saved username into the input. defaultValue, since a browser may have restored unsaved text
+// into it.
+function initOwnerUsername() {
   const input = document.getElementById('username-input');
   const btn = document.getElementById('set-username-btn');
   const msg = document.getElementById('username-msg');
-  try {
-    const resp = await fetch('/api/settings/owner_username');
-    if (!resp.ok) {
-      const err = await resp.json();
-      throw new Error(responseErrorMessage(err, 'failed to load'));
+  savedUsername = input.defaultValue;
+  input.value = savedUsername;
+  input.addEventListener('input', () => {
+    const v = input.value.trim();
+    const err = usernameError(v);
+    if (err) {
+      dom.setMessage(msg, err, 'error');
+    } else {
+      dom.hideMessage(msg);
     }
-    const data = await resp.json();
-    savedUsername = data.username || '';
-    input.value = savedUsername;
-    input.placeholder = 'e.g. yourname';
-    input.disabled = false;
-    btn.disabled = true;
-    input.addEventListener('input', () => {
-      const v = input.value.trim();
-      const err = usernameError(v);
-      if (err) {
-        dom.setMessage(msg, err, 'error');
-      } else {
-        dom.hideMessage(msg);
-      }
-      // Save stays disabled when the value matches what's stored,
-      // is empty, OR fails client-side validation.  Server-side
-      // rejects all of those too; this is the friendlier guard so
-      // the operator doesn't round-trip a bound-to-fail request.
-      btn.disabled = v === savedUsername || v === '' || err !== '';
-    });
-  } catch (e) {
-    // Surface the failure to the operator rather than leaving the
-    // section silently inert.  Both the global error banner and the
-    // section-local message catch this so the user sees a problem
-    // even if they've scrolled past the top of the page.
-    showError('Failed to load owner username: ' + e.message);
-    dom.setMessage(msg, 'Failed to load. Reload the page to retry.', 'error');
-    input.placeholder = 'Failed to load — reload to retry';
-  }
+    // Save stays disabled when the value matches what's stored,
+    // is empty, OR fails client-side validation.  Server-side
+    // rejects all of those too; this is the friendlier guard so
+    // the operator doesn't round-trip a bound-to-fail request.
+    btn.disabled = v === savedUsername || v === '' || err !== '';
+  });
 }
 
 async function setOwnerUsername() {
@@ -624,9 +592,12 @@ async function setOwnerUsername() {
 }
 
 function escSettingsHtml(s) {
-  var d = document.createElement('div');
-  d.textContent = (s == null) ? '' : String(s);
-  return d.innerHTML;
+  return (s == null ? '' : String(s))
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function formatBytes(bytes) {
@@ -709,7 +680,9 @@ function toggleSsh() {
 
 // ─── Archive Backend ───
 
-function renderArchiveBackend(state) {
+// metaDumpsPending: state comes from the page, which doesn't list the S3 bucket's metadata dumps; loadArchiveBackend
+// fetches them.
+function renderArchiveBackend(state, metaDumpsPending) {
   var el = document.getElementById('archive-backend-status');
   var rows = '';
   if (state.backend === 's3') {
@@ -733,8 +706,10 @@ function renderArchiveBackend(state) {
     }
     var dumps = state.meta_dumps;
     var dumpLine;
-    if (dumps && dumps.count > 0) {
-      dumpLine = '<code>' + escSettingsHtml(dumps.latest_at || '?') + '</code> <span class="hint">(' + dumps.count + ' listed, hourly default interval)</span>';
+    if (metaDumpsPending) {
+      dumpLine = '<span class="muted">Checking\u2026</span>';
+    } else if (dumps && dumps.count > 0) {
+      dumpLine = '<code>' + escSettingsHtml(dumps.latest_at || '?') + '</code> <span class="hint">(' + escSettingsHtml(dumps.count) + ' listed, hourly default interval)</span>';
     } else if (dumps && dumps.count === 0) {
       dumpLine = '<span class="msg msg--error">No metadata dumps in bucket yet.</span> <span class="hint">JuiceFS attempts metadata backups on an hourly interval by default.</span>';
     } else {
@@ -942,29 +917,6 @@ function loadArchiveBackend() {
 
 // --- Connect to Imbue -------------------------------------------------------
 
-async function loadConnectImbueStatus() {
-  const section = document.getElementById('connect-imbue-section');
-  const state = document.getElementById('connect-imbue-state');
-  const btn = document.getElementById('connect-imbue-btn');
-  try {
-    const resp = await fetch('/api/settings/connect-imbue/status');
-    if (!resp.ok) return;  // feature not present; leave the section hidden
-    const data = await resp.json();
-    if (!data.available) return;  // no Imbue URL configured
-    section.hidden = false;
-    if (data.connected) {
-      state.textContent = 'Connected to Imbue.';
-      btn.textContent = 'Reconnect to Imbue';
-    } else {
-      state.textContent = 'Not connected.';
-      btn.textContent = 'Connect to Imbue';
-    }
-    btn.hidden = false;
-  } catch (e) {
-    // Non-fatal: the section just stays hidden.
-  }
-}
-
 async function connectImbue() {
   clearError();
   const btn = document.getElementById('connect-imbue-btn');
@@ -1000,12 +952,15 @@ async function connectImbue() {
   }
 })();
 
-loadOwnerUsername();
+const settingsData = JSON.parse(document.getElementById('settings-data').textContent);
+autoUpdate = settingsData.auto_update;
+appAutoUpdate = settingsData.app_auto_update;
+initOwnerUsername();
+renderAppAutoUpdate();
+renderAutoUpdateLastRun();
+renderArchiveBackend(settingsData.archive_backend, settingsData.archive_backend.backend === 's3');
+if (settingsData.archive_backend.backend === 's3') loadArchiveBackend();
 loadRemote();
-loadAutoUpdate();
-loadAppAutoUpdate();
 checkForUpdates();
 updateSshStatus();
 setInterval(updateSshStatus, 5000);
-loadArchiveBackend();
-loadConnectImbueStatus();

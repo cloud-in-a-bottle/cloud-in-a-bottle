@@ -20,49 +20,11 @@ function formatBytes(bytes) {
   return bytes + ' B';
 }
 
-// ─── First-paint coordination ───
-// All sections fetch immediately on load, but nothing renders until every
-// section is ready or the deadline elapses — avoids a staggered flash of
-// loading/error states on page open. Sections still pending at the deadline
-// show a loading placeholder and fill in when their fetch completes.
-
-var FIRST_PAINT_DEADLINE_MS = 500;
-var sectionRenderers = {ports: null, storage: null, logs: null};
-var firstPaintDone = false;
-
-function presentSection(section, render) {
-  if (firstPaintDone) { render(); return; }
-  sectionRenderers[section] = render;
-  var allReady = Object.keys(sectionRenderers).every(function(k) { return sectionRenderers[k]; });
-  if (allReady) paintAllSections();
-}
-
-function paintAllSections() {
-  if (firstPaintDone) return;
-  firstPaintDone = true;
-  if (sectionRenderers.ports) sectionRenderers.ports();
-  else dom.replace(document.getElementById('ports-body'), messageRow(3, 'Loading\u2026', 'muted'));
-  if (sectionRenderers.storage) sectionRenderers.storage();
-  else dom.replace(document.getElementById('storage-body'), messageRow(2, 'Loading\u2026', 'muted'));
-  if (sectionRenderers.logs) sectionRenderers.logs();
-  else document.getElementById('cs-logs').textContent = 'Loading...';
-}
-
-setTimeout(paintAllSections, FIRST_PAINT_DEADLINE_MS);
-
 // ─── Listening Ports ───
-
-function updateListeningPorts() {
-  fetch(config.listeningPortsUrl, {credentials: 'same-origin'})
-    .then(function(r) { return r.json(); })
-    .then(function(data) {
-      presentSection('ports', function() { renderListeningPorts(data); });
-    });
-}
 
 function renderListeningPorts(data) {
   var body = document.getElementById('ports-body');
-  if (!data || data.enumeration_failed) {
+  if (data.enumeration_failed) {
     dom.replace(body, messageRow(3, 'Could not enumerate listening ports.', 'error'));
     return;
   }
@@ -183,6 +145,7 @@ function renderStorageDonut(data) {
 }
 
 var storageRefreshInFlight = false;
+var storageLoaded = false;
 
 function setStorageRefreshInFlight(inFlight) {
   storageRefreshInFlight = inFlight;
@@ -200,7 +163,11 @@ function updateStorageStatus(refresh) {
     .then(function(r) { return r.json(); })
     .finally(function() { if (refresh) setStorageRefreshInFlight(false); })
     .then(function(data) {
-      presentSection('storage', function() { renderStorageStatus(data); });
+      renderStorageStatus(data);
+    })
+    .catch(function(err) {
+      if (storageLoaded) throw err;
+      dom.replace(document.getElementById('storage-body'), messageRow(2, 'Could not load storage status.', 'error'));
     });
 }
 
@@ -253,34 +220,35 @@ function renderStorageStatus(data) {
     dom.infoRow('Swap file', formatBytes(data.swap_file_bytes || 0)),
     dom.infoRow('App Build Cache', [buildCache, cleanCacheControls]),
   ];
-  if (data.build_cache_bytes != null && reclaimable != null) {
-    rows.push(dom.infoRow('Images in use', formatBytes(Math.max(0, data.build_cache_bytes - reclaimable))));
+  // Every row is always there, even with nothing to report, so the table keeps the height of the rows system.html
+  // draws before this runs.
+  rows.push(dom.infoRow('Images in use', (data.build_cache_bytes != null && reclaimable != null)
+    ? formatBytes(Math.max(0, data.build_cache_bytes - reclaimable))
+    : dom.el('span', {class: 'muted', text: 'unavailable'})));
+  var guard;
+  if (!hasMinFree) {
+    guard = dom.el('span', {class: 'muted', text: 'Off'});
+  } else if (guardPaused) {
+    guard = ['Paused', guardToggle(false, 'Resume Guard', 'Apps will not be stopped while paused.')];
+  } else if (isLow) {
+    guard = ['Active (low storage)', guardToggle(true, 'Pause Guard', 'Pause to start an app for cleanup.')];
+  } else {
+    guard = 'Active';
   }
-  if (hasMinFree) {
-    var guardText = guardPaused ? 'Paused' : (isLow ? 'Active (low storage)' : 'Active');
-    rows.push(dom.infoRow('Storage guard', guardText, (guardPaused || isLow) ? 'status-error' : null));
-  }
+  rows.push(dom.infoRow('Storage guard', guard, (hasMinFree && (guardPaused || isLow)) ? 'status-error' : null));
   dom.replace(document.getElementById('storage-body'), rows);
+  storageLoaded = true;
 
   // The disk donut lives up in the Resource Usage section alongside the
   // CPU/memory donuts, not in this table.
   renderStorageDonut(data);
-
-  // Guard toggle button (separate row below the table for clarity)
-  var guardRow = document.getElementById('storage-guard-row');
-  if (hasMinFree && guardPaused) {
-    dom.replace(guardRow, guardToggle(false, 'Resume Guard', 'Apps will not be stopped while paused.'));
-  } else if (hasMinFree && isLow) {
-    dom.replace(guardRow, guardToggle(true, 'Pause Guard', 'Pause to start an app for cleanup.'));
-  } else {
-    dom.clear(guardRow);
-  }
 }
 
 function guardToggle(pause, label, hint) {
-  return dom.el('div', {class: 'action-bar'}, [
-    dom.el('button', {class: 'btn', text: label, onclick: function() { toggleStorageGuard(pause); }}),
+  return dom.el('span', {style: 'float: right'}, [
     dom.el('span', {class: 'hint', text: hint}),
+    ' ',
+    dom.el('button', {class: 'btn', text: label, onclick: function() { toggleStorageGuard(pause); }}),
   ]);
 }
 
@@ -427,22 +395,22 @@ function fetchLogs() {
       return r.text();
     })
     .then(function(text) {
-      presentSection('logs', function() {
-        var sel = window.getSelection();
-        if (sel && !sel.isCollapsed && logEl.contains(sel.anchorNode)) return;
-        var wasAtBottom = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 50;
-        logEl.textContent = text || 'No log output available.';
-        if (wasAtBottom) logEl.scrollTop = logEl.scrollHeight;
-      });
+      var sel = window.getSelection();
+      if (sel && !sel.isCollapsed && logEl.contains(sel.anchorNode)) return;
+      var wasAtBottom = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 50;
+      logEl.textContent = text || 'No log output available.';
+      if (wasAtBottom) logEl.scrollTop = logEl.scrollHeight;
     });
 }
 
 // ─── Init ───
-// Ports and storage load once per visit (storage also re-fetches after a
-// guard toggle); only the logs tail keeps polling.
+// Ports come with the page, and storage too once it has been measured
+// (storage re-fetches after a guard toggle or refresh); only the logs tail
+// keeps polling.
 
-updateListeningPorts();
-updateStorageStatus();
+renderListeningPorts(config.listeningPorts);
+if (config.storageStatus) renderStorageStatus(config.storageStatus);
+else updateStorageStatus();
 updateResourceUsage();
 
 fetchLogs();

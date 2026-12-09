@@ -20,7 +20,8 @@
       <div class="field-row">
         <input type="text" id="username-input"
                pattern="[a-z0-9][a-z0-9._\-]{0,29}" maxlength="30"
-               aria-describedby="username-input-hint username-msg" placeholder="Loading…" disabled>
+               aria-describedby="username-input-hint username-msg" placeholder="e.g. yourname"
+               value="{{ owner_username or '' }}">
         {{ button("Save", variant="primary", id="set-username-btn", onclick="setOwnerUsername()", disabled=true) }}
       </div>
     {% endcall %}
@@ -74,14 +75,17 @@
   </div>
 </section>
 
-<section class="section" id="connect-imbue-section" hidden>
+{% if connect_imbue_available %}
+<section class="section" id="connect-imbue-section">
   {% call section_head("Imbue account") %}{% endcall %}
   <div class="panel">
     <div class="field">
       <span>Connection</span>
       <div class="actions">
-        {{ button("Connect to Imbue", variant="primary", id="connect-imbue-btn", onclick="connectImbue()") }}
-        <span id="connect-imbue-state" class="muted">Checking&hellip;</span>
+        {{ button("Reconnect to Imbue" if connect_imbue_connected else "Connect to Imbue",
+                  variant="primary", id="connect-imbue-btn", onclick="connectImbue()") }}
+        <span id="connect-imbue-state" class="muted">
+          {%- if connect_imbue_connected %}Connected to Imbue.{% else %}Not connected.{% endif %}</span>
       </div>
       <p class="hint">Connect this instance to your Imbue account to enable Imbue services. Managed
         instances are connected automatically; use this if yours isn't, or to reconnect.</p>
@@ -89,6 +93,7 @@
     </div>
   </div>
 </section>
+{% endif %}
 
 <section class="section">
   {% call section_head("Software updates") %}{% endcall %}
@@ -98,7 +103,7 @@
       a fixed version. Saving starts the update immediately if it points at different code than what's
       running.{% endset %}
     {% set remote_extra %}
-      {{ notice(id="remote-channel", hidden=true) }}
+      {% call notice(id="remote-channel") %}Loading&hellip;{% endcall %}
       {% call notice(tone="warn", id="remote-channel-warning", hidden=true) %}Saving this remote will pause
         automatic updates: they only run when following tagged releases.{% endcall %}
       {{ msg(id="remote-msg", hidden=true) }}
@@ -111,10 +116,10 @@
       </div>
     {% endcall %}
 
-    <div class="field" id="prereleases-field" hidden>
+    <div class="field" id="prereleases-field">
       <label class="field field--check">
         <input type="checkbox" id="prereleases-enabled" aria-describedby="prereleases-hint"
-               onchange="savePrereleases()">
+               onchange="savePrereleases()" disabled>
         <span>Receive release-candidate updates (unstable)</span>
       </label>
       <p class="hint" id="prereleases-hint">Also update to release candidates (tags like
@@ -160,7 +165,10 @@
 
     <div class="field">
       <span>Status</span>
-      <div id="update-status" aria-live="polite"><p class="muted">Checking for updates…</p></div>
+      <div id="update-status" aria-live="polite">
+        <p class="muted">Checking for updates…</p>
+        <div class="actions">{{ button("Check again", disabled=true) }}</div>
+      </div>
       <div id="restart-overlay" hidden>
         {% call msg(id="restart-status") %}<strong>Waiting for shutdown&hellip;</strong>{% endcall %}
       </div>
@@ -202,7 +210,7 @@
         <tbody id="domains-body"></tbody>
       </table>
     </div>
-    {{ empty("Loading…", id="no-domains") }}
+    {{ empty("No domains.", id="no-domains", hidden=true) }}
   </div>
 </section>
 
@@ -243,7 +251,7 @@
         <tbody id="tokens-body"></tbody>
       </table>
     </div>
-    {{ empty("No API tokens.", id="no-tokens") }}
+    {{ empty("No API tokens.", id="no-tokens", hidden=true) }}
   </div>
 </section>
 
@@ -255,9 +263,7 @@
       by <strong>local disk</strong> on this instance. Configure an <strong>S3</strong> backend for
       durable, elastic object storage &mdash; any existing local archive data is migrated into the
       bucket when you do.</p>
-    <div id="archive-backend-status">
-      <div class="muted">Loading&hellip;</div>
-    </div>
+    <div id="archive-backend-status"></div>
   </div>
 </section>
 
@@ -268,9 +274,7 @@
       used by default. Consumer apps that don't pin a specific provider get the default; with no
       default set, Cloud in a Bottle's own implementation serves the service if it has one, and
       otherwise the app that has provided it the longest.</p>
-    <div id="services-status">
-      <div class="muted">Loading&hellip;</div>
-    </div>
+    <div id="services-status"></div>
   </div>
 </section>
 
@@ -311,12 +315,12 @@
   </div>
 </section>
 
+<script id="settings-data" type="application/json">{{ page_data | tojson }}</script>
 <script src="{{ static_url('js/http-errors.js') }}"></script>
 <script src="{{ static_url('js/username-validation.js') }}"></script>
 <script src="{{ static_url('js/tokens.js') }}"></script>
 <script src="{{ static_url('js/domains.js') }}"></script>
 <script src="{{ static_url('js/settings.js') }}"></script>
 <script src="{{ static_url('js/theme.js') }}"></script>
-<script src="{{ static_url('js/services.js') }}"></script>
 <script src="{{ static_url('js/services.js') }}"></script>
 {% endblock %}
