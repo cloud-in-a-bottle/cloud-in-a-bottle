@@ -172,8 +172,7 @@ class AppManifest:
     authors: Annotated[list[str], SettingLabel("App", "Authors", review_required=False)] = attr.Factory(list)
     # Set when the repo tags its releases in this format. An app that tracks its repo's default branch (no ref pinned)
     # then installs and updates to the newest release on that branch rather than its head (see
-    # releases.follows_releases); a pinned ref ignores it. Not review-gated: like pushing to the branch, which commit
-    # is a release is the app author's call, and it changes nothing about what the app may do.
+    # releases.follows_releases); a pinned ref ignores it.
     release_tag_format: Annotated[
         ReleaseTagFormat | None, SettingLabel("App", "Release tag format", review_required=False)
     ] = None
