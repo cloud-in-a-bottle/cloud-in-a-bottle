@@ -24,6 +24,8 @@ from compute_space.core.auth.guests import set_app_guests
 from compute_space.web.auth.auth import require_owner_auth
 from compute_space.web.helpers.zone import router_base_url
 
+MAX_INVITE_HOURS = 24 * 365
+
 
 @attr.s(auto_attribs=True, frozen=True)
 class Invite:
@@ -97,8 +99,8 @@ async def invites_create(
         raise ValidationException(detail="Choose at least one app")
     if _shareable_app_count(db, app_ids) != len(app_ids):
         raise ValidationException(detail="Only apps that declare guest_paths can be shared")
-    if data.expiry_hours <= 0:
-        raise ValidationException(detail="Expiry must be positive")
+    if not 0 < data.expiry_hours <= MAX_INVITE_HOURS:
+        raise ValidationException(detail=f"An invite stays open for more than 0 and at most {MAX_INVITE_HOURS} hours")
     expires_at = datetime.now(UTC) + timedelta(hours=data.expiry_hours)
     invite_id, token = create_invite(db, data.name.strip() or "Untitled", app_ids, expires_at)
     db.commit()

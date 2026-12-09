@@ -259,7 +259,7 @@
         <input type="text" id="invite-name" placeholder="alice">
       {% endcall %}
       {% call field("Open for (hours)", "invite-expiry") %}
-        <input type="number" id="invite-expiry" value="24" min="0.1" step="any">
+        <input type="number" id="invite-expiry" value="24" min="0.1" max="8760" step="any">
       {% endcall %}
       {{ button("Create invite", variant="primary", onclick="createInvite()") }}
     </div>

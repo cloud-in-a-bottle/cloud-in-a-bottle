@@ -320,6 +320,7 @@ async def test_create_invite_validation(cfg: Config, client: httpx.AsyncClient, 
         {"app_ids": ["nope"]},
         {"app_ids": [apps["public"]]},
         {"app_ids": [apps["shared"]], "expiry_hours": 0},
+        {"app_ids": [apps["shared"]], "expiry_hours": 1e12},
     ):
         r = await client.post("/api/invites", json={"name": "x", "expiry_hours": 1, **body})
         assert r.status_code == 400, body
