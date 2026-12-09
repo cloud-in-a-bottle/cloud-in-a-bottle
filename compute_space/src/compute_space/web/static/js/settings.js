@@ -592,9 +592,12 @@ async function setOwnerUsername() {
 }
 
 function escSettingsHtml(s) {
-  var d = document.createElement('div');
-  d.textContent = (s == null) ? '' : String(s);
-  return d.innerHTML;
+  return (s == null ? '' : String(s))
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function formatBytes(bytes) {
@@ -706,7 +709,7 @@ function renderArchiveBackend(state, metaDumpsPending) {
     if (metaDumpsPending) {
       dumpLine = '<span class="muted">Checking\u2026</span>';
     } else if (dumps && dumps.count > 0) {
-      dumpLine = '<code>' + escSettingsHtml(dumps.latest_at || '?') + '</code> <span class="hint">(' + dumps.count + ' listed, hourly default interval)</span>';
+      dumpLine = '<code>' + escSettingsHtml(dumps.latest_at || '?') + '</code> <span class="hint">(' + escSettingsHtml(dumps.count) + ' listed, hourly default interval)</span>';
     } else if (dumps && dumps.count === 0) {
       dumpLine = '<span class="msg msg--error">No metadata dumps in bucket yet.</span> <span class="hint">JuiceFS attempts metadata backups on an hourly interval by default.</span>';
     } else {
