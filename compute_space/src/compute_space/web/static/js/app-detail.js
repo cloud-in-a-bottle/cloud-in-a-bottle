@@ -165,6 +165,24 @@ function showToast(message, actions) {
     return toast;
 }
 
+function saveAppGuests() {
+  var status = document.getElementById('app-guests-status');
+  var userIds = Array.prototype.map.call(
+    document.querySelectorAll('input[name="app-guest"]:checked'),
+    function(el) { return parseInt(el.value, 10); });
+  status.textContent = 'Saving…';
+  fetch(config.appGuestsUrl, {
+    method: 'PUT',
+    credentials: 'same-origin',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({user_ids: userIds}),
+  })
+    .then(readJsonResponse)
+    .then(function(res) {
+      status.textContent = res.ok ? 'Saved.' : responseErrorMessage(res.data, 'Failed to save guests');
+    });
+}
+
 function clearCacheAndReload() {
     showToast('Clearing build cache...', []);
     fetch(config.dropBuildCacheUrl, {method: 'POST', credentials: 'same-origin'})

@@ -21,16 +21,21 @@ from litestar.handlers.base import BaseRouteHandler
 from litestar.response import Redirect
 
 from compute_space.config import get_config
+from compute_space.core.apps import App
 from compute_space.core.apps import get_app_from_hostname
+from compute_space.core.apps import is_guest_request_path
+from compute_space.core.apps import is_public_request_path
 from compute_space.core.auth.auth import SESSION_COOKIE_NAME
 from compute_space.core.auth.auth import AuthenticatedAPIKey
 from compute_space.core.auth.auth import AuthenticatedAccessor
 from compute_space.core.auth.auth import AuthenticatedApp
-from compute_space.core.auth.auth import AuthenticatedUser
+from compute_space.core.auth.auth import AuthenticatedGuest
+from compute_space.core.auth.auth import AuthenticatedOwner
 from compute_space.core.auth.auth import is_openhost_credential
 from compute_space.core.auth.auth import validate_api_token
 from compute_space.core.auth.auth import validate_app_token
 from compute_space.core.auth.auth import validate_session_token
+from compute_space.core.auth.guests import guest_can_access_app
 from compute_space.core.domains import Domain
 from compute_space.core.domains import host_with_request_port
 from compute_space.db import get_db
@@ -271,7 +276,7 @@ def verify_owner_auth(connection: AnyConnection, *, allow_cross_site_navigation:
     db = get_db()
     accessor = authenticate(connection, db=db)
 
-    if isinstance(accessor, AuthenticatedUser):
+    if isinstance(accessor, AuthenticatedOwner):
         confirmation = None
         try:
             if is_safe_for_cookie_auth(connection, allow_cross_site_navigation=allow_cross_site_navigation):
@@ -292,6 +297,29 @@ def verify_owner_auth(connection: AnyConnection, *, allow_cross_site_navigation:
     raise NotAuthorizedException(detail="User or API key authentication required")
 
 
+def verify_guest_auth(
+    connection: AnyConnection, *, app: App | None = None, allow_cross_site_navigation: bool = False
+) -> AuthenticatedGuest | None:
+    """The guest whose session cookie this request carries, or None if it isn't a guest's.
+
+    Raises NotAuthorizedException for a guest if ``app`` isn't shared with them or the path isn't one of its guest or
+    public paths (checked first, so a guest can't probe for apps), or if the request isn't safe for cookie auth.
+    """
+    with closing(get_db()) as db:
+        accessor = authenticate(connection, db=db)
+        if not isinstance(accessor, AuthenticatedGuest):
+            return None
+        if app is not None:
+            raw_path = connection.scope.get("raw_path")
+            if not guest_can_access_app(db, accessor.user_id, app.app_id):
+                raise NotAuthorizedException(detail="this app is not shared with you")
+            if raw_path is None or not (is_guest_request_path(app, raw_path) or is_public_request_path(app, raw_path)):
+                raise NotAuthorizedException(detail="this path is not open to guests")
+    if not is_safe_for_cookie_auth(connection, allow_cross_site_navigation=allow_cross_site_navigation):
+        raise NotAuthorizedException(detail="cookie authentication is only valid for safe-origin requests")
+    return accessor
+
+
 def verify_app_auth(connection: AnyConnection) -> str:
     """Verify that the request is authenticated as an "app" (either client-side, from app js, or server-side, from an app token).
 
@@ -301,7 +329,7 @@ def verify_app_auth(connection: AnyConnection) -> str:
         accessor = authenticate(connection, db=db)
         origin = get_connection_origin(connection)
 
-        if isinstance(accessor, AuthenticatedUser):
+        if isinstance(accessor, AuthenticatedOwner):
             if origin is not None and (app := get_app_from_hostname(origin, db)) is not None:
                 # requests from app js come from the user's browser with the user's auth.
                 # Origin will always be set by the browser on these cross-origin requests.
@@ -338,6 +366,11 @@ async def verify_owner_ws(socket: WebSocket[Any, Any, Any]) -> bool:
         await socket.accept()
         await socket.close(code=4401, reason="Missing or invalid authorization")
         return False
+
+
+def require_owner_or_guest_auth(connection: AnyConnection, _route_handler: BaseRouteHandler) -> None:
+    if verify_guest_auth(connection) is None:
+        verify_owner_auth(connection)
 
 
 def require_app_auth(connection: AnyConnection, _route_handler: BaseRouteHandler) -> None:

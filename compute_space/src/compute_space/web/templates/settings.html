@@ -248,6 +248,60 @@
 </section>
 
 <section class="section">
+  {% call section_head("Guests") %}{% endcall %}
+  <div class="panel">
+    <p class="desc">Guests have their own accounts and can use only the apps you share with them, and in those only the
+      routes the app lists in <code>guest_paths</code>. Invite someone with a link they use once to create their
+      account. You can change which apps a guest has on each app's page.</p>
+
+    <div class="field-row field-row--add">
+      {% call field("Name", "invite-name") %}
+        <input type="text" id="invite-name" placeholder="alice">
+      {% endcall %}
+      {% call field("Open for (hours)", "invite-expiry") %}
+        <input type="number" id="invite-expiry" value="24" min="0.1" max="8760" step="any">
+      {% endcall %}
+      {{ button("Create invite", variant="primary", onclick="createInvite()") }}
+    </div>
+    <fieldset class="check-list">
+      <legend class="hint">Apps to share</legend>
+      {% for app in apps %}
+      <label><input type="checkbox" name="invite-app" value="{{ app.app_id }}"> {{ app.name }}</label>
+      {% else %}
+      <span class="muted">No installed app declares <code>guest_paths</code>, so none can be shared yet.</span>
+      {% endfor %}
+    </fieldset>
+
+    {% call notice(tone="ok", id="invite-created", hidden=true, tag="div") %}
+      <strong>Invite created.</strong> Copy the link now. It won't be shown again, and works once.
+      <div class="copy-field">
+        <code id="invite-url"></code>
+        {{ button("Copy", onclick="navigator.clipboard.writeText(document.getElementById('invite-url').textContent)") }}
+      </div>
+    {% endcall %}
+
+    <div class="table-scroll" id="invites-table-wrap" hidden>
+      <table>
+        <thead><tr>
+          <th>Unused invite</th><th>Apps</th><th>Open until</th><th class="col-actions">Actions</th>
+        </tr></thead>
+        <tbody id="invites-body"></tbody>
+      </table>
+    </div>
+
+    <div class="table-scroll" id="guests-table-wrap" hidden>
+      <table>
+        <thead><tr>
+          <th>Guest</th><th>Apps</th><th>Joined</th><th class="col-actions">Actions</th>
+        </tr></thead>
+        <tbody id="guests-body"></tbody>
+      </table>
+    </div>
+    {{ empty("No guests.", id="no-guests") }}
+  </div>
+</section>
+
+<section class="section">
   {% call section_head("Archive backend") %}{% endcall %}
   <div class="panel">
     <p class="desc">The archive data tier (<code>app_archive</code>) is used by apps that store large
@@ -314,6 +368,7 @@
 <script src="{{ static_url('js/http-errors.js') }}"></script>
 <script src="{{ static_url('js/username-validation.js') }}"></script>
 <script src="{{ static_url('js/tokens.js') }}"></script>
+<script src="{{ static_url('js/invites.js') }}"></script>
 <script src="{{ static_url('js/domains.js') }}"></script>
 <script src="{{ static_url('js/settings.js') }}"></script>
 <script src="{{ static_url('js/theme.js') }}"></script>
