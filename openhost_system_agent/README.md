@@ -29,7 +29,7 @@ sudo openhost_system_agent <command>
 Key subcommands:
 
 - `update fetch` — fetch latest tags/code from remote and report whether a newer release is available
-- `update apply` — apply the pending update: walk the release tags as stepping stones (running each tag's migrations → `pixi install` → checkout next), record progress to the updater log, launch the downtime server, then restart openhost. The freshly booted compute_space appends the terminal "done" entry
+- `update apply` — apply the pending update: walk the release tags as stepping stones (running each tag's migrations → `pixi install` → checkout next), record progress to the updater log, launch the downtime server, then restart openhost (or reboot the host, when installed packages are waiting on a reboot). The freshly booted compute_space appends the terminal "done" entry
 - `status` — show current system version and whether migrations are pending
 - `updater launch|serve|stop|set-token|clear-token` — internals of the seamless-update downtime server (normally driven by compute_space, not by hand): `set-token` persists the browser token that gates the live-progress endpoint (resetting the progress log), `launch` starts the detached server, `stop` releases 80/443, `clear-token` removes the token after a failed apply
 

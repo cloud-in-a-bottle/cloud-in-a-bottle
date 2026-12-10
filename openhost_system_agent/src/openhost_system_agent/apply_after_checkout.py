@@ -1,5 +1,6 @@
 """Apply entrypoint: run this checkout's migrations, install deps, then
-tail-call into the next ref; start openhost once on the destination.
+tail-call into the next ref; start openhost once on the destination, or
+reboot the host instead when installed packages need it (see reboot.py).
 
 openhost is already stopped when this runs (update.apply_update takes it down
 before the first checkout) and this runs as its own systemd unit, so migrations
@@ -20,9 +21,10 @@ release candidate is the final hop when it is newer than the releases.
 Migrations run before `pixi install`, so a migration that upgrades the
 toolchain (e.g. pixi) takes effect before deps are installed.
 
-There is no structured output contract: success starts openhost and the
-migration log records what happened. Failure is a non-zero exit with the error on
-stderr — and the apply unit's ExecStopPost starts openhost either way.
+There is no structured output contract: success starts openhost (or reboots
+the host, which starts it on boot) and the migration log records what happened.
+Failure is a non-zero exit with the error on stderr — and the apply unit's
+ExecStopPost starts openhost either way.
 
 STABILITY CONTRACT: the prior tag's update.py execs this file by path and
 depends only on its exit code. Keep the path and that contract stable. Once
@@ -39,6 +41,8 @@ from pathlib import Path
 from openhost_system_agent.detach import start_openhost
 from openhost_system_agent.git_commands import git_command
 from openhost_system_agent.migrations.runner import apply_system_migrations
+from openhost_system_agent.reboot import reboot_host
+from openhost_system_agent.reboot import reboot_pending
 from openhost_system_agent.reclaim import reclaim_host_ownership
 from openhost_system_agent.release_tags import RC_TAG as _RC_TAG
 from openhost_system_agent.release_tags import RELEASE_TAG as _RELEASE_TAG
@@ -222,6 +226,19 @@ def _apply(project: str) -> None:
         # Tail-call into the next ref's code, replacing this process so the
         # walk stays a single process regardless of how many steps we're behind.
         os.execv(sys.executable, [sys.executable, str(Path(__file__).resolve())])
+
+    # openhost is already down, so this is the cheapest moment for a reboot that
+    # installed updates are waiting on; openhost starts again on boot. Like the
+    # restart's, this record is not terminal: the next compute_space appends "done".
+    if reboot_pending():
+        progress.record(
+            progress.Phase.RESTARTING, "Update complete. Rebooting to finish installing system updates\u2026"
+        )
+        try:
+            reboot_host()
+            return
+        except (OSError, subprocess.SubprocessError) as e:
+            print(f"could not reboot, starting openhost instead: {e}", file=sys.stderr)
 
     # NOT terminal (see Phase.RESTARTING): only the freshly booted compute_space
     # appends "done", so the page can't finish against the about-to-die instance.

@@ -12,7 +12,7 @@ behind, it walks forward through intermediate tags one at a time:
 for each tag after current, up to the destination:
     checkout tag → run that tag's apply_after_checkout.py →
     migrations → pixi install
-finally: restart openhost
+finally: restart openhost (or reboot the host, when installed packages need it)
 ```
 
 The **destination** is normally the latest release tag. A host can instead be pinned to a specific branch or commit
@@ -30,7 +30,8 @@ Running each step under the checked-out tag's code is the critical design choice
   the lockfile format can change in the same release.
 
 `update apply` execs into `apply_after_checkout.py` and never returns a result: on success it restarts openhost so the
-new code takes over (which may kill the apply process itself — that's fine, systemd completes the restart), and on
+new code takes over (which may kill the apply process itself — that's fine, systemd completes the restart), or reboots
+the host instead when installed packages are waiting on a reboot (see reboot.py); on
 failure it exits non-zero with the error on stderr. The freshly-started compute_space reads the migration log to see
 what happened.
 
@@ -70,8 +71,8 @@ candidate and the eventual stable release must also support being reached direct
 2. `apply_after_checkout.py` runs migrations → pixi install at that tag's code.
 3. It then asks `_next_step` for the next ref. If there is one, it checks it out and `os.execv`s into itself —
    replacing the process with that ref's code.
-4. This repeats until `_next_step` returns `None` (the destination is reached). Then it restarts openhost and the host
-   is up to date.
+4. This repeats until `_next_step` returns `None` (the destination is reached). Then it restarts openhost, or reboots the
+   host when installed packages need it, and the host is up to date.
 
 `_next_step` walks the release tags in ascending order, then (if a target ref is pinned) hops to the target as the
 final step. It is careful to (a) treat "already on the target commit" as terminal *before* walking tags, and (b) only

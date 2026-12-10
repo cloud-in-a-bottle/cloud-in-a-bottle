@@ -12,6 +12,7 @@ from datetime import timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import attr
 import pytest
 
 import compute_space.core.auto_update.runner as runner_mod
@@ -300,6 +301,16 @@ async def test_runner_applies_pending_migrations_when_up_to_date(
     agent.status = _status(ok=False, reason="behind")
     await runner_mod.run_auto_update()
     assert agent.applied == 1
+
+
+@pytest.mark.asyncio
+async def test_runner_walks_to_reboot_when_up_to_date(agent: FakeAgent, migrated_db: sqlite3.Connection) -> None:
+    # Nothing to update, but installed packages wait on a reboot, which the walk ends with.
+    agent.fetch_state = "UP_TO_DATE"
+    agent.status = attr.evolve(_status(), reboot_pending=True)
+    await runner_mod.run_auto_update()
+    assert agent.applied == 1
+    assert _outcome(migrated_db) == AutoUpdateOutcome.STARTED
 
 
 @pytest.mark.asyncio

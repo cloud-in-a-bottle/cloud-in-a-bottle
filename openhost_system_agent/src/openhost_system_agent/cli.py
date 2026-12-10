@@ -10,6 +10,7 @@ import cappa
 
 from openhost_system_agent.detach import reset_openhost_start_limit
 from openhost_system_agent.migrations.runner import apply_system_migrations
+from openhost_system_agent.reboot import reboot_pending
 from openhost_system_agent.status import get_migration_status
 from openhost_system_agent.swap import get_swap_status
 from openhost_system_agent.swap import resize_swapfile
@@ -111,11 +112,11 @@ class UpdateCmd:
             _error(str(e))
 
 
-@cappa.command(name="status", help="Check system migration status.")
+@cappa.command(name="status", help="Check system migration status, and whether a reboot is pending.")
 @attrs.define
 class StatusCmd:
     def __call__(self) -> None:
-        _output(get_migration_status())
+        _output(attr.evolve(get_migration_status(), reboot_pending=reboot_pending()))
 
 
 @cappa.command(name="swap", help="Manage the host swap file.")
