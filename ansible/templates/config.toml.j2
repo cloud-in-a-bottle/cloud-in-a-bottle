@@ -52,3 +52,8 @@ auto_suspend_status_token = {{ auto_suspend_status_token | to_json }}
 # Apps this instance was provisioned with, deployed alongside default_apps when setup completes.
 seed_apps = {{ seed_app_list | to_json }}
 {% endif %}
+{# default_apps: replaces the built-in list when given, in the same forms as seed_apps; [] means none. #}
+{% if default_apps is defined %}
+# The apps this instance deploys when setup completes, in place of the built-in defaults.
+default_apps = {{ ((default_apps | from_json) if default_apps is string else default_apps) | to_json }}
+{% endif %}
