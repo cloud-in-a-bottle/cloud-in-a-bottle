@@ -10,7 +10,10 @@ import subprocess
 import tempfile
 import threading
 import time
+from collections.abc import Awaitable
 from collections.abc import Callable
+from pathlib import Path
+from typing import NoReturn
 from urllib.parse import unquote
 
 import attr
@@ -22,6 +25,8 @@ from compute_space.core import archive_backend
 from compute_space.core.app_checkouts import app_checkout_dir
 from compute_space.core.app_id import is_valid_app_name
 from compute_space.core.app_id import new_app_id
+from compute_space.core.app_update_review import UpdateReview
+from compute_space.core.app_update_review import pending_update_review
 from compute_space.core.auth.auth import DEFAULT_OWNER_USERNAME
 from compute_space.core.auth.auth import read_owner_username
 from compute_space.core.auth.permissions_v2 import grant_permission_v2
@@ -42,11 +47,13 @@ from compute_space.core.domains import Domain
 from compute_space.core.domains import primary_domain
 from compute_space.core.git_ops import CloneFailed
 from compute_space.core.git_ops import clone_repo
+from compute_space.core.git_ops import get_head_sha
 from compute_space.core.git_ops import github_token_git_config
 from compute_space.core.git_ops import inject_github_token_in_url
 from compute_space.core.git_ops import is_github_repo_url
 from compute_space.core.git_ops import is_ssh_url
 from compute_space.core.git_ops import parse_repo_url
+from compute_space.core.git_ops import reset_hard
 from compute_space.core.logging import logger
 from compute_space.core.manifest import AppLink
 from compute_space.core.manifest import AppManifest
@@ -1393,3 +1400,207 @@ def is_request_path_within(raw_path: bytes, prefixes: list[str]) -> bool:
             return True
         request_path = decoded
     return False
+
+
+# ─── updates ───
+#
+# What an update installs, from the app's page (web/routes/api/apps.py) or the scheduled run (core/auto_update/apps.py):
+# everything between pulling the app's upstream and stopping the running version. Which apps to update, how to ask for
+# GitHub access, and what to do with each outcome stay with the caller.
+
+
+class UpdateNotApplied(RuntimeError):
+    """The update can't be applied. The checkout is back at the running version, which is still running."""
+
+
+class UpdateNeedsApproval(Exception):
+    """The update changes a setting that needs review, or declares a new permission, and the owner hasn't approved it.
+    The checkout is back at the running version, which is still running."""
+
+    def __init__(self, review: UpdateReview) -> None:
+        super().__init__(review.describe())
+        self.review = review
+
+
+@attr.s(auto_attribs=True, frozen=True)
+class StagedUpdate:
+    """An update checked out and ready to replace the running version. ``pre_sha`` is the version the app is running
+    and ``post_sha`` the one checked out, either None if it couldn't be read (the update then can't be rolled back)."""
+
+    pre_sha: str | None
+    post_sha: str | None
+    release: str | None
+    # The image produced for an app that follows releases; None for one the reload builds after the stop.
+    prepared_image: PreparedImage | None
+
+    @property
+    def changed(self) -> bool:
+        return self.pre_sha is None or self.post_sha is None or self.post_sha != self.pre_sha
+
+    def describe(self) -> str:
+        version = f"{(self.pre_sha or 'unknown')[:8]} -> {(self.post_sha or 'unknown')[:8]}"
+        return version + (f" (release {self.release})" if self.release is not None else "")
+
+
+def _parsed_update_manifest(repo_path: str) -> AppManifest | None:
+    try:
+        return parse_manifest(repo_path)
+    except ValueError:
+        return None  # the reload itself reports an unparseable manifest
+
+
+async def check_out_update_release(repo_path: str, repo_url: str | None) -> str | None:
+    """After a pull: an app that follows releases (see releases.follows_releases) deploys its newest release, not the
+    head just pulled, so check that release out and return it. Returns None for an app that deploys the pulled head.
+    Raises :class:`UpdateNotApplied` if there's no release to check out."""
+    manifest = _parsed_update_manifest(repo_path)
+    if manifest is None or not follows_releases(repo_url, manifest):
+        return None
+    assert manifest.release_tag_format is not None
+    try:
+        return await asyncio.to_thread(checkout_newest_release, repo_path, manifest.release_tag_format, True)
+    except ReleaseError as e:
+        raise UpdateNotApplied(str(e)) from e
+
+
+async def prepare_update_image(
+    app_name: str, repo_path: str, repo_url: str | None, config: Config
+) -> PreparedImage | None:
+    """Produce the image an app that follows releases will run, before its running version is stopped: the release's
+    prebuilt image if it sets one, otherwise (or when that can't be fetched) a local build of the release (see
+    prepare_app_image). The app's image tag only moves once the pull or build succeeds, so a failure leaves the running
+    version untouched. Returns None for an app that doesn't follow releases, which the reload builds after the stop as
+    it always has. Raises :class:`UpdateNotApplied`."""
+    manifest = _parsed_update_manifest(repo_path)
+    if manifest is None or not follows_releases(repo_url, manifest):
+        return None
+    try:
+        return await asyncio.to_thread(
+            prepare_app_image,
+            app_name,
+            repo_path,
+            manifest,
+            repo_url,
+            config.temporary_data_dir,
+            app_log_writer(app_name, config),
+        )
+    except (RuntimeError, subprocess.TimeoutExpired) as e:
+        raise UpdateNotApplied(str(e)) from e
+
+
+def gate_update_review(
+    app_id: str, repo_path: str, approve_new_permissions: bool, previous_manifest_raw: str | None = None
+) -> UpdateReview | None:
+    """The review the checked-out update still needs, or None if it can go ahead. Approving grants the permissions the
+    update newly declares."""
+    review = pending_update_review(app_id, repo_path, previous_manifest_raw)
+    if review is None:
+        return None
+    if approve_new_permissions:
+        for pg in review.new_permissions:
+            grant_permission_v2(consumer_app_id=app_id, service_url=pg.service_url, grant_payload=pg.grant)
+        return None
+    return review
+
+
+async def roll_back_update(repo_path: str, pre_sha: str | None, log: Callable[[str], None]) -> None:
+    """Put the working tree back at the version the app is running, after an update that won't be applied, so the
+    refused code doesn't linger on disk where a later plain reload (which is not gated, on the assumption the on-disk
+    manifest matches the running one) would silently deploy it."""
+    if not pre_sha:
+        return
+    try:
+        await reset_hard(Path(repo_path), pre_sha)
+    except Exception as e:  # noqa: BLE001
+        # The refused version is left on disk, where a plain reload would deploy it, so make it visible to operators
+        # as well as in the app's build log.
+        logger.warning("failed to roll back refused update in {} to {}: {}", repo_path, pre_sha, e)
+        log(f"WARNING: failed to roll back refused update to {pre_sha}: {e}")
+
+
+async def stage_update(
+    app_row: sqlite3.Row,
+    config: Config,
+    *,
+    github_token: Callable[[], Awaitable[str]],
+    pull_anonymously: bool = True,
+    approve_new_permissions: bool = False,
+) -> StagedUpdate:
+    """Pull an app's upstream and get the version it should move to ready to run, without touching the running one.
+
+    Pulls anonymously first (unless ``pull_anonymously`` is False), then, for a GitHub repo, with the token
+    ``github_token`` returns. An app that follows releases moves to its newest release and has its image produced here.
+    The update is held for review if it needs it, unless ``approve_new_permissions``. Progress goes to the app's build
+    log.
+
+    Raises :class:`UpdateNotApplied` or :class:`UpdateNeedsApproval`, both after rolling the checkout back. An
+    :class:`OAuthRequired` from ``github_token`` propagates as is: a caller that can send the owner to authorize does,
+    then calls this again with ``pull_anonymously=False``.
+    """
+    name = app_row["name"]
+    repo_path = app_row["repo_path"]
+    # The URL that selected this checkout, used throughout even if the owner edits the remote meanwhile: re-reading it
+    # could turn off verification for code pulled from one of our repos.
+    repo_url = app_row["repo_url"] or ""
+    log = app_log_writer(name, config)
+    log_file = app_log_path(name, config)
+
+    if not repo_path or not os.path.isdir(os.path.join(repo_path, ".git")):
+        raise UpdateNotApplied(
+            "no git repository found to update. If this is a builtin app, git-based updates are not possible."
+        )
+    pre_sha: str | None = None
+    try:
+        pre_sha = await get_head_sha(Path(repo_path))
+    except Exception as e:  # noqa: BLE001 — best-effort; rollback just won't run
+        log(f"Could not read pre-pull HEAD sha: {e}")
+
+    async def not_applied(reason: str) -> NoReturn:
+        await roll_back_update(repo_path, pre_sha, log)
+        raise UpdateNotApplied(reason)
+
+    pull_ok, pull_err = False, None
+    if pull_anonymously:
+        log("Attempting git pull without github oauth")
+        pull_ok, pull_err = await asyncio.to_thread(git_pull, repo_path, name, log_file=log_file, repo_url=repo_url)
+    if not pull_ok and is_github_repo_url(repo_url):
+        log("Attempting git pull with github oauth")
+        try:
+            token = await github_token()
+        except OAuthRequired:
+            log("No GitHub token available")
+            raise
+        except RuntimeError as e:
+            await not_applied(f"secrets service unavailable: {e}")
+        pull_ok, pull_err = await asyncio.to_thread(
+            git_pull, repo_path, name, github_token=token, log_file=log_file, repo_url=repo_url
+        )
+    if not pull_ok:
+        await not_applied(f"git pull failed: {pull_err}")
+
+    try:
+        release = await check_out_update_release(repo_path, repo_url)
+    except UpdateNotApplied as e:
+        await not_applied(str(e))
+    if release is not None:
+        log(f"Checked out release {release}")
+    post_sha: str | None = None
+    try:
+        post_sha = await get_head_sha(Path(repo_path))
+    except Exception as e:  # noqa: BLE001 — only describes the update
+        log(f"Could not read updated HEAD sha: {e}")
+
+    review = await asyncio.to_thread(
+        gate_update_review, app_row["app_id"], repo_path, approve_new_permissions, app_row["manifest_raw"]
+    )
+    if review is not None:
+        log(f"Update needs owner approval; not reloading. {review.describe()}")
+        await roll_back_update(repo_path, pre_sha, log)
+        raise UpdateNeedsApproval(review)
+
+    # Produce a release's image now, so a failure leaves the running version untouched.
+    try:
+        prepared_image = await prepare_update_image(name, repo_path, repo_url, config)
+    except UpdateNotApplied as e:
+        await not_applied(str(e))
+    return StagedUpdate(pre_sha=pre_sha, post_sha=post_sha, release=release, prepared_image=prepared_image)

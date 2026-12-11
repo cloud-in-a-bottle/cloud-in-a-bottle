@@ -10,16 +10,16 @@ from pathlib import Path
 from compute_space.config import Config
 from compute_space.config import get_config
 from compute_space.core import archive_backend
-from compute_space.core.app_update import UpdateNotApplied
-from compute_space.core.app_update import check_out_update_release
-from compute_space.core.app_update import prepare_update_image
 from compute_space.core.app_update_check import UpdateCheckError
 from compute_space.core.app_update_check import check_for_update
-from compute_space.core.app_update_review import pending_update_review
+from compute_space.core.apps import UpdateNeedsApproval
+from compute_space.core.apps import UpdateNotApplied
 from compute_space.core.apps import app_container_log_path
 from compute_space.core.apps import app_log_path
-from compute_space.core.apps import git_pull
+from compute_space.core.apps import app_log_writer
 from compute_space.core.apps import reload_app_background
+from compute_space.core.apps import roll_back_update
+from compute_space.core.apps import stage_update
 from compute_space.core.auto_update.app_config import AppAutoUpdateLastRun
 from compute_space.core.auto_update.app_config import AppUpdateOutcome
 from compute_space.core.auto_update.app_config import AppUpdateResult
@@ -27,40 +27,23 @@ from compute_space.core.auto_update.app_config import record_app_last_run
 from compute_space.core.containers import archive_old_log
 from compute_space.core.containers import log_timestamp
 from compute_space.core.containers import stop_app_process
-from compute_space.core.git_ops import get_head_sha
 from compute_space.core.git_ops import is_dirty
-from compute_space.core.git_ops import is_github_repo_url
-from compute_space.core.git_ops import reset_hard
 from compute_space.core.logging import logger
 from compute_space.core.oauth import OAuthRequired
 from compute_space.core.oauth import get_oauth_token
 from compute_space.db import get_db
 
 
-async def _pull(repo_path: str, app_name: str, repo_url: str) -> str | None:
-    """Pull the app's upstream as a manual update does, using a stored GitHub grant if the anonymous pull fails.
-    Returns the error, or None on success. Never asks the owner to authorize: there's nobody to ask."""
-    ok, err = await asyncio.to_thread(git_pull, repo_path, app_name, repo_url=repo_url)
-    if ok:
-        return None
-    if not is_github_repo_url(repo_url):
-        return err
-    try:
-        token = await get_oauth_token("github", ["repo"], return_to="/settings")
-    except OAuthRequired:
-        return f"{err} (if the repository is private, update the app once by hand to grant GitHub access)"
-    except RuntimeError as e:
-        return str(e)
-    ok, err = await asyncio.to_thread(git_pull, repo_path, app_name, github_token=token, repo_url=repo_url)
-    return None if ok else err
+async def _github_token() -> str:
+    """The stored GitHub grant. Raises OAuthRequired if there isn't one: there's nobody here to ask."""
+    return await get_oauth_token("github", ["repo"], return_to="/settings")
 
 
 async def auto_update_app(app_id: str, config: Config) -> AppUpdateResult:
-    """Update one app to its upstream's latest version, unless the update needs the owner's approval. Mirrors a manual
-    update from the app's page (see core/app_update.py): an app that follows releases moves to its newest release and
-    has its image prepared before the running version is stopped; an update that is refused, or can't be prepared,
-    rolls the checkout back and leaves the app running; a failed rebuild leaves the app in error just as a failed
-    manual update does."""
+    """Update one app to what its upstream's update would install, unless the update needs the owner's approval. The
+    update itself is the one the app's page runs (core/apps.stage_update): a refused or failed update leaves the app
+    running its current version; a failed rebuild leaves the app in error just as a failed manual update does. This
+    decides which apps to update, and runs them one at a time."""
     with closing(get_db()) as db:
         row = db.execute("SELECT * FROM apps WHERE app_id = ?", (app_id,)).fetchone()
     name = row["name"]
@@ -79,7 +62,6 @@ async def auto_update_app(app_id: str, config: Config) -> AppUpdateResult:
             return result(AppUpdateOutcome.UP_TO_DATE)
     except UpdateCheckError as e:
         return result(AppUpdateOutcome.FAILED, f"could not check for updates: {e}")
-    repo_url = row["repo_url"] or ""
     # A manual update would discard local edits (it checks out with -f); don't do that unattended.
     if await is_dirty(Path(repo_path)):
         return result(AppUpdateOutcome.SKIPPED, "has local changes")
@@ -88,47 +70,35 @@ async def auto_update_app(app_id: str, config: Config) -> AppUpdateResult:
     if not archive_healthy and archive_backend.manifest_requires_archive(row["manifest_raw"] or ""):
         return result(AppUpdateOutcome.SKIPPED, "needs the archive backend, which is not healthy")
 
-    pre_sha = await get_head_sha(Path(repo_path))
-    pull_error = await _pull(repo_path, name, repo_url)
-    if pull_error is not None:
-        await reset_hard(Path(repo_path), pre_sha)
-        return result(AppUpdateOutcome.FAILED, f"git pull failed: {pull_error}")
-    # An app that follows releases deploys the newest release, not the head just pulled.
+    log = app_log_writer(name, config)
     try:
-        release = await check_out_update_release(repo_path, repo_url)
+        log("automatic update")
+    except OSError as e:
+        return result(AppUpdateOutcome.FAILED, f"could not write update log: {e}")
+    try:
+        staged = await stage_update(row, config, github_token=_github_token)
+    except OAuthRequired:
+        return result(
+            AppUpdateOutcome.FAILED,
+            "git pull failed, and there is no GitHub grant to retry with "
+            "(if the repository is private, update the app once by hand to grant GitHub access)",
+        )
+    except UpdateNeedsApproval as e:
+        return result(AppUpdateOutcome.NEEDS_APPROVAL, e.review.describe())
     except UpdateNotApplied as e:
-        await reset_hard(Path(repo_path), pre_sha)
-        return result(AppUpdateOutcome.FAILED, f"update not applied: {e}")
-    post_sha = await get_head_sha(Path(repo_path))
-    version = f"{pre_sha[:8]} -> {post_sha[:8]}" + (f" (release {release})" if release is not None else "")
-    if post_sha == pre_sha:
+        return result(AppUpdateOutcome.FAILED, str(e))
+    if not staged.changed:
         return result(AppUpdateOutcome.UP_TO_DATE)
 
-    review = await asyncio.to_thread(pending_update_review, app_id, repo_path, row["manifest_raw"])
-    if review is not None:
-        # As for a refused manual update: keep the checkout matching the running version, so a later plain reload
-        # doesn't deploy the unapproved code.
-        await reset_hard(Path(repo_path), pre_sha)
-        return result(AppUpdateOutcome.NEEDS_APPROVAL, review.describe())
-
-    log_file = app_log_path(name, config)
+    # Start the reload's log fresh, as a manual update does; what staging logged goes with the archived one.
     try:
-        os.makedirs(os.path.dirname(log_file), exist_ok=True)
-        ts = log_timestamp(log_file)
-        archive_old_log(log_file, ts=ts)
+        ts = log_timestamp(app_log_path(name, config))
+        archive_old_log(app_log_path(name, config), ts=ts)
         archive_old_log(app_container_log_path(name, config), ts=ts)
-        with open(log_file, "a") as lf:
-            lf.write(f"automatic update {version}\n")
+        log(f"automatic update {staged.describe()}")
     except OSError as e:
-        await reset_hard(Path(repo_path), pre_sha)
+        await roll_back_update(repo_path, staged.pre_sha, log)
         return result(AppUpdateOutcome.FAILED, f"could not write update log: {e}")
-
-    # Produce a release's image before the running version is stopped, so a failure leaves it running.
-    try:
-        prepared_image = await prepare_update_image(name, repo_path, repo_url, config)
-    except UpdateNotApplied as e:
-        await reset_hard(Path(repo_path), pre_sha)
-        return result(AppUpdateOutcome.FAILED, f"update not applied: {e}")
 
     # Claim the reload as the manual path does, so a reload the owner starts meanwhile can't race this one. Only while
     # the app is still running: the owner may have stopped it, or started a reload, since the check above.
@@ -144,17 +114,17 @@ async def auto_update_app(app_id: str, config: Config) -> AppUpdateResult:
         db.commit()
         current = None if claimed else db.execute("SELECT status FROM apps WHERE app_id = ?", (app_id,)).fetchone()
     if not claimed:
-        await reset_hard(Path(repo_path), pre_sha)
+        await roll_back_update(repo_path, staged.pre_sha, log)
         return result(AppUpdateOutcome.SKIPPED, f"not running ({current['status'] if current else 'removed'})")
 
     await asyncio.to_thread(stop_app_process, row)
     # Run in this task rather than a thread of its own, so apps update one at a time.
-    await asyncio.to_thread(reload_app_background, app_id, repo_path, config, prepared_image=prepared_image)
+    await asyncio.to_thread(reload_app_background, app_id, repo_path, config, prepared_image=staged.prepared_image)
     with closing(get_db()) as db:
         after = db.execute("SELECT status, error_message FROM apps WHERE app_id = ?", (app_id,)).fetchone()
     if after["status"] != "running":
         return result(AppUpdateOutcome.FAILED, after["error_message"] or f"{after['status']} after the update")
-    return result(AppUpdateOutcome.UPDATED, version)
+    return result(AppUpdateOutcome.UPDATED, staged.describe())
 
 
 async def run_app_auto_updates() -> None:

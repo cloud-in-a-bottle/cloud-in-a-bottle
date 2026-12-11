@@ -132,7 +132,7 @@ def _mocked(pull_side_effect: Any = None, build_side_effect: Any = None) -> Iter
         return call
 
     with (
-        patch("compute_space.web.routes.api.apps.git_pull", side_effect=_real_pull),
+        patch("compute_space.core.apps.git_pull", side_effect=_real_pull),
         patch(
             "compute_space.core.apps.pull_prebuilt_image",
             side_effect=record("pull", pull_side_effect, PulledImage(tag="openhost-rel-app:latest", verified=False)),
@@ -294,8 +294,8 @@ def test_a_failed_rollback_is_logged_for_operators(cfg: Any, client: TestClient[
             pull_side_effect=ImageVerificationError("signature mismatch"),
             build_side_effect=RuntimeError("build failed"),
         ),
-        patch("compute_space.web.routes.api.apps.reset_hard", side_effect=OSError("disk full")),
-        patch("compute_space.web.routes.api.apps.logger") as logger,
+        patch("compute_space.core.apps.reset_hard", side_effect=OSError("disk full")),
+        patch("compute_space.core.apps.logger") as logger,
     ):
         resp = client.post(f"/reload_app/{app_id}", json={"update": True})
     assert resp.json() == {"ok": True}
@@ -320,7 +320,7 @@ def test_remote_edit_during_pull_cannot_disable_signature_verification(
             db.execute("UPDATE apps SET repo_url = ? WHERE app_id = ?", ("https://github.com/third-party/app", app_id))
         return result
 
-    with _mocked() as m, patch("compute_space.web.routes.api.apps.git_pull", side_effect=pull_and_change_remote):
+    with _mocked() as m, patch("compute_space.core.apps.git_pull", side_effect=pull_and_change_remote):
         resp = client.post(f"/reload_app/{app_id}", json={"update": True})
     assert resp.json() == {"ok": True}
     # This is the URL passed to signature_policy, not the concurrently edited DB value.
