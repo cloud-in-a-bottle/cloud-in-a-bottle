@@ -38,23 +38,22 @@ from compute_space.config import Config
 from compute_space.core import archive_backend
 from compute_space.core.app_checkouts import app_checkout_dir
 from compute_space.core.app_id import is_valid_app_id
-from compute_space.core.app_update import UpdateNotApplied
-from compute_space.core.app_update import check_out_update_release
-from compute_space.core.app_update import prepare_update_image
-from compute_space.core.app_update_review import pending_update_review
+from compute_space.core.app_update_review import UpdateReview
 from compute_space.core.apps import RESERVED_PATHS
 from compute_space.core.apps import PreparedImage
+from compute_space.core.apps import UpdateNeedsApproval
+from compute_space.core.apps import UpdateNotApplied
 from compute_space.core.apps import app_container_log_path
 from compute_space.core.apps import app_log_path
 from compute_space.core.apps import clone_with_github_fallback
-from compute_space.core.apps import git_pull
+from compute_space.core.apps import gate_update_review
 from compute_space.core.apps import insert_and_deploy
 from compute_space.core.apps import move_clone_to_app_checkout_dir
 from compute_space.core.apps import reload_app_background
 from compute_space.core.apps import remove_app_background
+from compute_space.core.apps import stage_update
 from compute_space.core.apps import start_app_process
 from compute_space.core.apps import validate_manifest
-from compute_space.core.auth.permissions_v2 import grant_permission_v2
 from compute_space.core.checkout_operations import run_checkout_operation
 from compute_space.core.containers import BUILD_CACHE_CORRUPT_MARKER
 from compute_space.core.containers import app_container_name
@@ -73,9 +72,7 @@ from compute_space.core.domains import primary_domain
 from compute_space.core.git_ops import get_branch_name
 from compute_space.core.git_ops import get_head_sha
 from compute_space.core.git_ops import is_dirty
-from compute_space.core.git_ops import is_github_repo_url
 from compute_space.core.git_ops import parse_repo_url
-from compute_space.core.git_ops import reset_hard
 from compute_space.core.log_stream import stream_app_logs
 from compute_space.core.logging import logger
 from compute_space.core.manifest import AppManifest
@@ -653,21 +650,7 @@ async def stop_app(app_id: FromPath[str], db: NamedDependency[sqlite3.Connection
     return Response(content=OkResponse(ok=True), status_code=200, media_type=MediaType.JSON)
 
 
-def _gate_update_review(
-    app_id: str,
-    repo_path: str,
-    approve_new_permissions: bool,
-    previous_manifest_raw: str | None = None,
-) -> UpdateReviewRequiredResponse | None:
-    review = pending_update_review(app_id, repo_path, previous_manifest_raw)
-    if review is None:
-        return None
-
-    if approve_new_permissions:
-        for pg in review.new_permissions:
-            grant_permission_v2(consumer_app_id=app_id, service_url=pg.service_url, grant_payload=pg.grant)
-        return None
-
+def _review_required_response(review: UpdateReview) -> UpdateReviewRequiredResponse:
     shortname_by_service = {c.service: c.shortname for c in review.manifest.consumes_services_v2}
     return UpdateReviewRequiredResponse(
         ok=False,
@@ -685,20 +668,14 @@ def _gate_update_review(
     )
 
 
-async def _roll_back_update(repo_path: str, pre_pull_sha: str | None, log_file: str) -> None:
-    """Put the working tree back at the version the app is running, after an update that won't be applied, so the
-    refused code doesn't linger on disk where a later plain reload (which is not gated, on the assumption the on-disk
-    manifest matches the running one) would silently deploy it."""
-    if not pre_pull_sha:
-        return
-    try:
-        await reset_hard(Path(repo_path), pre_pull_sha)
-    except Exception as e:  # noqa: BLE001
-        # The refused version is left on disk, where a plain reload would deploy it, so make it visible to operators
-        # as well as in the app's build log.
-        logger.warning("failed to roll back refused update in {} to {}: {}", repo_path, pre_pull_sha, e)
-        with open(log_file, "a") as lf:
-            lf.write(f"WARNING: failed to roll back refused update to {pre_pull_sha}: {e}\n")
+def _gate_update_review(
+    app_id: str,
+    repo_path: str,
+    approve_new_permissions: bool,
+    previous_manifest_raw: str | None = None,
+) -> UpdateReviewRequiredResponse | None:
+    review = gate_update_review(app_id, repo_path, approve_new_permissions, previous_manifest_raw)
+    return None if review is None else _review_required_response(review)
 
 
 async def _reload_app_impl(
@@ -743,135 +720,32 @@ async def _reload_app_impl(
         else:
             lf.write("continuing app reload after oauth\n")
 
-        # SHA the app is currently deployed at, captured before any pull so a
-        # refused update can roll the working tree back to it (keeping the
-        # on-disk repo in sync with the running version — see the gate below).
-        pre_pull_sha: str | None = None
-        # The image an update produced for the new version before stopping the old one (see below).
-        prepared_image: PreparedImage | None = None
-
-        if update or continue_oauth:
-            if not app_row["repo_path"] or not os.path.isdir(os.path.join(app_row["repo_path"], ".git")):
-                db.execute(
-                    "UPDATE apps SET status = 'error', error_message = ? WHERE app_id = ?",
-                    (
-                        "No git repository found to update. If this is a builtin app, git-based updates are not possible.",
-                        app_id,
-                    ),
-                )
-                db.commit()
-                return Response(content=OkResponse(ok=True), status_code=200, media_type=MediaType.JSON)
-
-            try:
-                pre_pull_sha = await get_head_sha(Path(app_row["repo_path"]))
-            except Exception as e:  # noqa: BLE001 — best-effort; rollback just won't run
-                lf.write(f"Could not read pre-pull HEAD sha: {e}\n")
-
-            repo_url = app_row["repo_url"] or ""
-            pull_ok = False
-            pull_err = None
-
-            if not continue_oauth:
-                lf.write("Attempting git pull without github oauth\n")
-                lf.flush()
-                pull_ok, pull_err = await asyncio.to_thread(
-                    git_pull,
-                    app_row["repo_path"],
-                    app_name,
-                    log_file=log_file,
-                    repo_url=repo_url,
-                )
-
-            if not pull_ok and is_github_repo_url(repo_url):
-                lf.write("Attempting git pull with github oauth\n")
-                lf.flush()
-                return_to = f"{_oauth_return_origin(db, request)}/reload_app/{app_id}?continue_oauth_update=1"
-                try:
-                    token = await get_oauth_token("github", ["repo"], return_to=return_to)
-                except OAuthRequired as e:
-                    lf.write("No token available; redirecting to oauth flow\n")
-                    return Redirect(path=e.authorize_url)
-                except RuntimeError as e:
-                    lf.write(f"Secrets service unavailable: {str(e)}\n")
-                    db.execute(
-                        "UPDATE apps SET status = 'error', error_message = ? WHERE app_id = ?",
-                        (str(e), app_id),
-                    )
-                    db.commit()
-                    if continue_oauth:
-                        return Redirect(path=f"/app_detail/{app_name}")
-                    return Response(content=OkResponse(ok=True), status_code=200, media_type=MediaType.JSON)
-                lf.flush()
-                pull_ok, pull_err = await asyncio.to_thread(
-                    git_pull,
-                    app_row["repo_path"],
-                    app_name,
-                    github_token=token,
-                    log_file=log_file,
-                    repo_url=repo_url,
-                )
-
-            if not pull_ok:
-                db.execute(
-                    "UPDATE apps SET status = 'error', error_message = ? WHERE app_id = ?",
-                    (f"Git pull failed: {pull_err}", app_id),
-                )
-                db.commit()
-                if continue_oauth:
-                    return Redirect(path=f"/app_detail/{app_name}")
-                return Response(content=OkResponse(ok=True), status_code=200, media_type=MediaType.JSON)
-
-            # An app that follows releases deploys the newest release, not the head just pulled.
-            try:
-                release = await check_out_update_release(app_row["repo_path"], repo_url)
-            except UpdateNotApplied as e:
-                await _roll_back_update(app_row["repo_path"], pre_pull_sha, log_file)
-                db.execute(
-                    "UPDATE apps SET status = 'error', error_message = ? WHERE app_id = ?",
-                    (f"Update not applied: {e}", app_id),
-                )
-                db.commit()
-                if continue_oauth:
-                    return Redirect(path=f"/app_detail/{app_name}")
-                return Response(content=OkResponse(ok=True), status_code=200, media_type=MediaType.JSON)
-            if release is not None:
-                lf.write(f"Checked out release {release}\n")
-
-    # Gate: when an update pulls a manifest that differs from the running one
-    # (any changed setting, or newly declared permissions), refuse the reload
-    # until the owner approves (the install flow requires the same explicit
-    # approval). Runs before the running container is touched, so a refused
-    # update leaves the app untouched.
-    #
-    # Only applies when code is actually being pulled (update / oauth re-entry).
-    # A plain reload deploys the manifest already on disk — the one the app is
-    # currently running — so it can't introduce changes, and gating it would
-    # wrongly re-prompt for a version the owner already chose to keep running.
+    # The image an update produced for the new version before stopping the old one (see core/apps.stage_update).
+    prepared_image: PreparedImage | None = None
+    # Only an update is held for review: a plain reload deploys the manifest already on disk (the one the app is
+    # running), so it can't introduce changes, and gating it would re-prompt for a version the owner chose to keep.
     if update or continue_oauth:
-        review_gate = await asyncio.to_thread(
-            _gate_update_review,
-            app_id,
-            app_row["repo_path"],
-            approve_new_permissions,
-            app_row["manifest_raw"],
-        )
-        if review_gate is not None:
-            await _roll_back_update(app_row["repo_path"], pre_pull_sha, log_file)
-            with open(log_file, "a") as lf:
-                lf.write(f"Update needs owner approval; not reloading. {review_gate.error}\n")
+
+        async def github_token() -> str:
+            return_to = f"{_oauth_return_origin(db, request)}/reload_app/{app_id}?continue_oauth_update=1"
+            return await get_oauth_token("github", ["repo"], return_to=return_to)
+
+        # A refused or failed update leaves the app running its current version, and the checkout matching it.
+        try:
+            staged = await stage_update(
+                app_row,
+                config,
+                github_token=github_token,
+                pull_anonymously=not continue_oauth,
+                approve_new_permissions=approve_new_permissions,
+            )
+        except OAuthRequired as e:
+            return Redirect(path=e.authorize_url)
+        except UpdateNeedsApproval as e:
             if continue_oauth:
                 return Redirect(path=f"/app_detail/{app_name}")
-            return Response(content=review_gate, status_code=200, media_type=MediaType.JSON)
-
-        # An app that follows releases produces its image now, before the running container is stopped, so a failure
-        # leaves the running version untouched. The background reload runs the image prepared here rather than
-        # producing it again after the app has stopped.
-        try:
-            # Use the URL that selected this checkout, even if the owner edits the remote during the pull.
-            # Re-reading it here could turn off verification for code pulled from one of our repos.
-            prepared_image = await prepare_update_image(app_name, app_row["repo_path"], repo_url, config)
+            return Response(content=_review_required_response(e.review), status_code=200, media_type=MediaType.JSON)
         except UpdateNotApplied as e:
-            await _roll_back_update(app_row["repo_path"], pre_pull_sha, log_file)
             db.execute(
                 "UPDATE apps SET status = 'error', error_message = ? WHERE app_id = ?",
                 (f"Update not applied: {e}", app_id),
@@ -880,6 +754,7 @@ async def _reload_app_impl(
             if continue_oauth:
                 return Redirect(path=f"/app_detail/{app_name}")
             return Response(content=OkResponse(ok=True), status_code=200, media_type=MediaType.JSON)
+        prepared_image = staged.prepared_image
 
     # Atomically claim the reload before touching the running container.
     # ``WHERE status NOT IN (<transient states>)`` makes concurrent reloads
