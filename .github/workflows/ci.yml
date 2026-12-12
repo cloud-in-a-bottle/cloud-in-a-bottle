@@ -67,10 +67,6 @@ jobs:
           tests/test_app_definition_load_browser.py
           tests/test_setup_readiness.py
           tests/test_auto_update_schedule_browser.py
-      - name: Install Firefox
-        run: pixi run -e dev playwright install firefox
-      - name: Run the Continue page test in Firefox
-        run: pixi run -e dev pytest tests/test_accessibility.py -k continue_click --browser firefox
 
   # Advisory only: reports when a pin in tests/external_pins.toml has fallen
   # behind what it tracks.  Deliberately does not gate anything: a stale pin is

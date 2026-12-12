@@ -22,17 +22,19 @@ a { display: inline-block; padding: .7rem 1rem; border: 1px solid; }
 <button class="why" popovertarget="why">Why am I seeing this?</button>
 <div id="why" popover>
 <h2>Why am I seeing this?</h2>
-<p>Your apps run on subdomains of this site, so when one of them makes your browser load a page here, your login
-cookie is sent along with it. We have to tell those background loads apart from pages you actually opened.</p>
-<p>Over HTTPS, browsers send Fetch Metadata headers (<code>Sec-Fetch-Site</code>, <code>Sec-Fetch-Dest</code>)
-that say whether a request is a page you navigated to and where it came from. This site is on plain HTTP, where
-browsers don't send them.</p>
-<p>The <code>Origin</code> and <code>Referer</code> headers can stand in for them, but only when present. A
-request with neither could be you typing the URL or opening a bookmark, or an app loading this page in a hidden
-frame with its Referer stripped.</p>
-<p>So we show this page instead. It can't be displayed inside a frame, so an app can't trick you into clicking
-something on a page you can't see, and an app's background request only ever gets this page. Clicking Continue
-loads the real page with a same-origin Referer, which we can verify.</p>
+<p>Your apps all run on subdomains of this site, so when one app makes your browser request a page from another
+app, your login cookie is sent along with it. A malicious app could use that to act as you in another app: for
+example, by loading another app's page in an invisible frame and tricking you into clicking its "delete" or
+"approve" button, or by quietly requesting a URL that changes something.</p>
+<p>To prevent this, we have to tell pages you opened yourself apart from requests an app made in the background.
+Over HTTPS, browsers send Fetch Metadata headers (<code>Sec-Fetch-Site</code>, <code>Sec-Fetch-Dest</code>) that
+tell us exactly that. This site is on plain HTTP, where browsers don't send them.</p>
+<p>The <code>Origin</code> and <code>Referer</code> headers aren't enough on their own, because browsers don't
+set them in every case we'd need. There's no Referer when you type a URL or open a bookmark, and an app can tell
+your browser to leave it out too. So a request without them could be you, or it could be an app.</p>
+<p>So we show you this page instead. An app can't show it inside its own page, so it can't trick you into clicking
+Continue. When you click it, the real page loads with this page as its Referer, which shows the request came from
+you.</p>
 <button popovertarget="why" popovertargetaction="hide">Close</button>
 </div>
 <script>{{ continue_script | safe }}</script>
