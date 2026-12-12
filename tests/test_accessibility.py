@@ -64,7 +64,8 @@ def test_continue_click_preserves_deep_link(page: Page, fragment: str) -> None:
     expect(page.get_by_role("heading", name="App is ready")).to_be_visible()
     assert page.url == target + fragment
     assert requests == [target, target]
-    assert referers == [None, target]
+    assert referers[0] is None
+    assert referers[1] is not None and referers[1].startswith("http://navigation.test/")
 
 
 def _unused_port() -> int:

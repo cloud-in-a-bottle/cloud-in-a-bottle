@@ -8,6 +8,10 @@
 <style>
 body { font: 16px system-ui, sans-serif; max-width: 36rem; margin: 4rem auto; padding: 1rem; }
 a { display: inline-block; padding: .7rem 1rem; border: 1px solid; }
+.why { display: block; margin-top: 2rem; padding: 0; border: none; background: none; color: inherit;
+  font: inherit; font-size: .9rem; text-decoration: underline; cursor: pointer; }
+[popover] { max-width: 32rem; padding: 1.5rem; border: 1px solid; }
+[popover]::backdrop { background: rgb(0 0 0 / .3); }
 </style>
 </head>
 <body>
@@ -15,6 +19,22 @@ a { display: inline-block; padding: .7rem 1rem; border: 1px solid; }
 <p>Your browser didn't say where this link came from, so confirm you meant to open it.</p>
 {# The empty href is a no-script fallback; the browser supplies any fragment in the full URL. #}
 <a id="continue" href="">Continue</a>
+<button class="why" popovertarget="why">Why am I seeing this?</button>
+<div id="why" popover>
+<h2>Why am I seeing this?</h2>
+<p>Your apps run on subdomains of this site, so when one of them makes your browser load a page here, your login
+cookie is sent along with it. We have to tell those background loads apart from pages you actually opened.</p>
+<p>Over HTTPS, browsers send Fetch Metadata headers (<code>Sec-Fetch-Site</code>, <code>Sec-Fetch-Dest</code>)
+that say whether a request is a page you navigated to and where it came from. This site is on plain HTTP, where
+browsers don't send them.</p>
+<p>The <code>Origin</code> and <code>Referer</code> headers can stand in for them, but only when present. A
+request with neither could be you typing the URL or opening a bookmark, or an app loading this page in a hidden
+frame with its Referer stripped.</p>
+<p>So we show this page instead. It can't be displayed inside a frame, so an app can't trick you into clicking
+something on a page you can't see, and an app's background request only ever gets this page. Clicking Continue
+loads the real page with a same-origin Referer, which we can verify.</p>
+<button popovertarget="why" popovertargetaction="hide">Close</button>
+</div>
 <script>{{ continue_script | safe }}</script>
 </body>
 </html>
