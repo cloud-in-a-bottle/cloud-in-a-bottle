@@ -138,7 +138,7 @@ def stubs(monkeypatch: pytest.MonkeyPatch) -> Iterator[dict[str, Any]]:
             db.execute("UPDATE apps SET status = 'running' WHERE app_id = ?", (app_id,))
             db.commit()
 
-    monkeypatch.setattr(apps_mod, "git_pull", real_pull)
+    monkeypatch.setattr(core_apps, "git_pull", real_pull)
     monkeypatch.setattr(core_apps, "pull_prebuilt_image", pull_image)
     monkeypatch.setattr(core_apps, "build_image", build)
     monkeypatch.setattr(apps_mod, "stop_app_process", stop)
