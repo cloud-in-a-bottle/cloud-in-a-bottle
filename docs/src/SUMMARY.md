@@ -11,6 +11,7 @@
   - [Deploying on a Mac](setup/mac_homeserver.md)
 - [Exposing a server with a static IP](setup/static_ip.md)
 - [Exposing a home server](setup/home_network.md)
+- [Keeping a server private](setup/private_tailscale.md)
 - [Managed Instances](setup/managed_instance.md)
 
 # Operation
