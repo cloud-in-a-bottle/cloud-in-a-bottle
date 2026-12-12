@@ -1027,3 +1027,92 @@ def test_app_container_writable_layer_bytes_empty_on_failure(monkeypatch: pytest
 
     _patch_subprocess_run(monkeypatch, _raise)
     assert containers.app_container_writable_layer_bytes() == {}
+
+
+# ---------------------------------------------------------------------------
+# egress firewall
+# ---------------------------------------------------------------------------
+
+
+def _annotations(argv: list[str]) -> list[str]:
+    return [arg for prev, arg in zip(argv, argv[1:], strict=False) if prev == "--annotation"]
+
+
+def test_run_container_blocks_lan_by_default(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    argv = _run_and_capture(monkeypatch, manifest=_basic_manifest(), tmp_path=tmp_path)
+    assert _annotations(argv) == ["org.cloudinabottle.egress=lan-blocked"]
+
+
+def test_run_container_network_host_app_gets_no_egress_annotation(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # There is no per-app network namespace to install a firewall in.
+    argv = _run_and_capture(monkeypatch, manifest=_basic_manifest(network_host=True), tmp_path=tmp_path)
+    assert _annotations(argv) == []
+
+
+def _run_with_firewall_check(
+    monkeypatch: pytest.MonkeyPatch, tmp_path, *, running: bool, table_present: bool
+) -> tuple[list[list[str]], Exception | None]:
+    runs: list[list[str]] = []
+
+    def fake_run(cmd, capture_output=False, text=False, timeout=60, **_):  # type: ignore[no-untyped-def]
+        runs.append(list(cmd))
+        if cmd[:2] == ["podman", "run"]:
+            return _FakeCompleted(0, stdout="container-id-xyz\n")
+        if cmd[:2] == ["podman", "inspect"]:
+            return _FakeCompleted(0, stdout=f"{'true' if running else 'false'} /run/user/1001/netns/netns-abc\n")
+        if cmd[:2] == ["podman", "unshare"]:
+            return _FakeCompleted(0 if table_present else 1, stderr="Error: No such file or directory")
+        return _FakeCompleted(0)
+
+    _patch_subprocess_run(monkeypatch, fake_run)
+    manifest = _basic_manifest()
+    for path in ("persistent", "archive", f"temp/app_temp_data/{manifest.name}"):
+        os.makedirs(tmp_path / path, exist_ok=True)
+    error: Exception | None = None
+    try:
+        run_container(
+            manifest.name,
+            "openhost-myapp:latest",
+            manifest,
+            local_port=9001,
+            env_vars={},
+            data_dir=str(tmp_path / "persistent"),
+            temp_data_dir=str(tmp_path / "temp"),
+            archive_dir=str(tmp_path / "archive"),
+        )
+    except containers.EgressFirewallMissing as exc:
+        error = exc
+    return runs, error
+
+
+def test_run_container_checks_the_firewall_in_the_container_netns(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    runs, error = _run_with_firewall_check(monkeypatch, tmp_path, running=True, table_present=True)
+    assert error is None
+    check = [c for c in runs if c[:2] == ["podman", "unshare"]]
+    assert check == [
+        [
+            "podman",
+            "unshare",
+            "nsenter",
+            "--net=/run/user/1001/netns/netns-abc",
+            "/usr/sbin/nft",
+            "list",
+            "table",
+            "inet",
+            "cib_egress",
+        ]
+    ]
+
+
+def test_run_container_removes_a_container_missing_its_firewall(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    runs, error = _run_with_firewall_check(monkeypatch, tmp_path, running=True, table_present=False)
+    assert error is not None
+    assert "egress firewall" in str(error)
+    assert runs[-1] == ["podman", "rm", "-f", "container-id-xyz"]
+
+
+def test_run_container_skips_the_check_for_an_exited_container(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # A crashed app has no netns to inspect; that's an app failure, not a missing firewall.
+    runs, error = _run_with_firewall_check(monkeypatch, tmp_path, running=False, table_present=False)
+    assert error is None
+    assert not [c for c in runs if c[:2] == ["podman", "unshare"]]

@@ -44,6 +44,9 @@ sqlite = ["main"]
 | `command` | string | no | - | Override container CMD |
 | `capabilities` | string[] | no | `[]` | **Additional** Linux capabilities to grant inside the container, on top of the Docker-default baseline (CHOWN, DAC_OVERRIDE, FOWNER, FSETID, KILL, NET_BIND_SERVICE, SETFCAP, SETGID, SETPCAP, SETUID, SYS_CHROOT, NET_RAW, MKNOD, AUDIT_WRITE) that every container receives automatically. Restricted to a rootless-safe allowlist (see `compute_space.core.manifest.SAFE_CAPABILITIES`); disallowed entries like `"SYS_ADMIN"` are rejected at parse time. Accepts names with or without the `CAP_` prefix. |
 | `devices` | string[] | no | `[]` | Host devices to pass through (e.g., `"/dev/net/tun"`). Restricted to a rootless-safe allowlist (see `compute_space.core.manifest.SAFE_DEVICE_PATHS`); disallowed paths like `/dev/mem`, `/dev/kvm`, or raw block devices are rejected at parse time. |
+| `network_host` | bool | no | `false` | Run in the host's network namespace instead of the app's own. Needed for apps that route packets (VPN servers) or need the local network directly, including discovery broadcasts (home automation). This disables all network isolation: the app can reach every other app's local port and the owner's network. |
+
+Apps without `network_host` can reach the internet and the instance itself, but connections to private addresses are refused: the owner's LAN (`10/8`, `172.16/12`, `192.168/16`), link-local, IPv6 unique-local, and Tailscale's `100.64/10`. An app can't probe the owner's router, NAS, or other devices.
 
 ### `[[ports]]` (optional, repeatable)
 

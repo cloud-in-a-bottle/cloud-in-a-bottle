@@ -23,6 +23,7 @@ from openhost_system_agent.migrations.versions.v0014_selective_ownership_repair 
     Migration0014SelectiveOwnershipRepair,
 )
 from openhost_system_agent.migrations.versions.v0015_host_only_app_checkouts import Migration0015HostOnlyAppCheckouts
+from openhost_system_agent.migrations.versions.v0016_app_egress_hook import Migration0016AppEgressHook
 
 # Numbered migrations in apply order. Versions MUST start at 2 and be
 # contiguous. v1 is the baseline produced by ansible setup.yml.
@@ -41,6 +42,7 @@ REGISTRY: list[SystemMigration] = [
     Migration0013PixiRunAsIs(),
     Migration0014SelectiveOwnershipRepair(),
     Migration0015HostOnlyAppCheckouts(),
+    Migration0016AppEgressHook(),
 ]
 
 

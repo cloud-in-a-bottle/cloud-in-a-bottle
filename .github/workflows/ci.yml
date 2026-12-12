@@ -111,7 +111,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get remove -y --purge podman crun
-          sudo apt-get install -y uidmap passt
+          sudo apt-get install -y uidmap passt nftables
       - name: Allow unprivileged user namespaces
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Verify rootless podman works
@@ -129,6 +129,20 @@ jobs:
           sudo ip link set openhost0 up
           mkdir -p ~/.config/containers
           printf '[containers]\nhost_containers_internal_ip = "10.200.0.1"\n' >> ~/.config/containers/containers.conf
+      # Mirrors the egress hook setup from ansible/tasks/containers.yml, pointed at this checkout.  run_container
+      # refuses to start an app whose egress firewall is missing, so container tests need it.
+      - name: Register the app egress OCI hook
+        run: |
+          mkdir -p ~/.config/containers/oci/hooks.d
+          printf '[engine]\nhooks_dir = ["%s"]\n' "$HOME/.config/containers/oci/hooks.d" >> ~/.config/containers/containers.conf
+          cat > ~/.config/containers/oci/hooks.d/cib-egress.json <<EOF
+          {
+            "version": "1.0.0",
+            "hook": {"path": "/usr/bin/python3", "args": ["python3", "-I", "$GITHUB_WORKSPACE/compute_space/src/compute_space/core/egress/oci_hook.py"]},
+            "when": {"annotations": {"^org\\\\.cloudinabottle\\\\.egress$": ".+"}},
+            "stages": ["createRuntime"]
+          }
+          EOF
       # No --with-deps; see the test job.  One harness test drives a browser.
       - name: Install playwright browsers
         run: pixi run -e dev playwright install chromium
