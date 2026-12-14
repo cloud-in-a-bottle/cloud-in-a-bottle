@@ -54,7 +54,7 @@ Updates get the same treatment: when an app's manifest changes, the update page 
 
 There's a button in the app details page to manually fetch + install any updates. Updates are new commits, or new releases (if `release_tag_format` is set in the manifest). You can also configure daily app auto-updates in the Settings page (enabled by default).
 
-An update that adds permissions or changes an app's settings is left for the owner to approve on the app's page, and Settings lists any apps awaiting approval for an updates.
+An update that adds permissions or changes an app's settings is left for the owner to approve on the app's page, and Settings lists any apps awaiting approval for an update.
 
 ## Who can use your apps
 
