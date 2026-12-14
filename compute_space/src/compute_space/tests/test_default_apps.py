@@ -14,8 +14,10 @@ import pytest
 
 from compute_space.config import DefaultConfig
 from compute_space.core import default_apps as da
+from compute_space.core import startup
 from compute_space.core.app_id import new_app_id
 from compute_space.core.domains import Domain
+from compute_space.core.domains import primary_domain
 from compute_space.core.domains import seed_domains
 from compute_space.core.manifest import find_manifest_path
 from compute_space.core.manifest import parse_manifest
@@ -194,6 +196,31 @@ def test_retries_until_max_attempts(cfg_with_apps, monkeypatch):
         db.close()
     for o in result_after:
         assert o.attempts == da.MAX_RETRY_ATTEMPTS
+
+
+def test_boot_retry_installs_a_failed_app(cfg_with_apps, monkeypatch):
+    """An install that failed at setup is retried at boot, on a connection that reads rows by column name like the
+    real deploy does."""
+    _patch_insert_and_deploy(monkeypatch, fail_for={"file-browser"})
+    db = sqlite3.connect(cfg_with_apps.db_path)
+    try:
+        da.deploy_default_apps(cfg_with_apps, db)
+    finally:
+        db.close()
+
+    _patch_insert_and_deploy(monkeypatch)
+    patched = da.insert_and_deploy
+
+    def reads_by_column(manifest, repo_path, config, db, **kwargs):
+        primary_domain(db)
+        return patched(manifest, repo_path, config, db, **kwargs)
+
+    monkeypatch.setattr(da, "insert_and_deploy", reads_by_column)
+    startup.retry_pending_default_apps(cfg_with_apps)
+
+    with open(cfg_with_apps.default_apps_sentinel_path) as f:
+        sentinel = json.load(f)
+    assert sentinel["file_browser"]["status"] == "ok"
 
 
 def test_malformed_sentinel_is_ignored(cfg_with_apps, monkeypatch):
