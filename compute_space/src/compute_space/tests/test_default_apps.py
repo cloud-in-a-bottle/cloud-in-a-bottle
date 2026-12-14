@@ -22,6 +22,9 @@ from compute_space.core.domains import seed_domains
 from compute_space.core.manifest import find_manifest_path
 from compute_space.core.manifest import parse_manifest
 from compute_space.db.schema import schema_path
+from openhost_system_agent.migrations.versions import (
+    v0016_retry_default_apps_failed_on_row_access as retry_default_apps_migration,
+)
 
 
 def _make_cfg(tmp_path: Path, *, apps_dir: Path, default_apps: list[str]) -> DefaultConfig:
@@ -178,6 +181,7 @@ def test_redeploy_short_circuits_on_terminal_sentinel(cfg_with_apps, monkeypatch
 
 def test_retries_until_max_attempts(cfg_with_apps, monkeypatch):
     _patch_insert_and_deploy(monkeypatch, fail_for={"secrets-v2", "file-browser"})
+    monkeypatch.setattr(da, "ATTEMPT_SPACING_SECONDS", 0)
 
     for i in range(da.MAX_RETRY_ATTEMPTS):
         db = sqlite3.connect(cfg_with_apps.db_path)
@@ -221,6 +225,82 @@ def test_boot_retry_installs_a_failed_app(cfg_with_apps, monkeypatch):
     with open(cfg_with_apps.default_apps_sentinel_path) as f:
         sentinel = json.load(f)
     assert sentinel["file_browser"]["status"] == "ok"
+
+
+def _deploy(cfg) -> list[da.DefaultAppOutcome]:
+    db = sqlite3.connect(cfg.db_path)
+    try:
+        return da.deploy_default_apps(cfg, db)
+    finally:
+        db.close()
+
+
+def test_failures_in_quick_succession_use_one_attempt(cfg_with_apps, monkeypatch):
+    """/setup and the restart right after it fail seconds apart; that counts as one attempt, so later boots get the
+    rest."""
+    _patch_insert_and_deploy(monkeypatch, fail_for={"file-browser"})
+    clock = [1_000_000.0]
+    monkeypatch.setattr(da.time, "time", lambda: clock[0])
+    installs: list[str] = []
+    install_one = da._install_one
+
+    def counting_install(spec, config, db):
+        installs.append(spec)
+        return install_one(spec, config, db)
+
+    monkeypatch.setattr(da, "_install_one", counting_install)
+
+    def file_browser_attempts() -> int:
+        (outcome,) = [o for o in _deploy(cfg_with_apps) if o.name == "file_browser"]
+        assert outcome.status == "failed"
+        return outcome.attempts
+
+    assert file_browser_attempts() == 1
+    clock[0] += 5
+    assert file_browser_attempts() == 1
+    clock[0] += da.ATTEMPT_SPACING_SECONDS - 5 - 1
+    assert file_browser_attempts() == 1
+    clock[0] += 1
+    assert file_browser_attempts() == 2
+    clock[0] += da.ATTEMPT_SPACING_SECONDS
+    assert file_browser_attempts() == 3
+    clock[0] += da.ATTEMPT_SPACING_SECONDS
+    assert file_browser_attempts() == 3
+    assert installs.count("file_browser") == 5
+
+
+def test_failure_after_the_clock_moves_back_counts(cfg_with_apps, monkeypatch):
+    _patch_insert_and_deploy(monkeypatch, fail_for={"file-browser"})
+    clock = [1_000_000.0]
+    monkeypatch.setattr(da.time, "time", lambda: clock[0])
+    _deploy(cfg_with_apps)
+    clock[0] -= 3600
+    (outcome,) = [o for o in _deploy(cfg_with_apps) if o.name == "file_browser"]
+    assert outcome.attempts == 2
+
+
+def test_entry_exhausted_before_the_row_fix_is_retried_after_migration(cfg_with_apps, monkeypatch):
+    """An instance that used every attempt on the boot-retry row bug installs the app once the system migration has
+    run."""
+    os.makedirs(os.path.dirname(cfg_with_apps.default_apps_sentinel_path), exist_ok=True)
+    exhausted = {
+        "status": "failed",
+        "attempts": da.MAX_RETRY_ATTEMPTS,
+        "error": "insert_and_deploy: tuple indices must be integers or slices, not str",
+    }
+    with open(cfg_with_apps.default_apps_sentinel_path, "w") as f:
+        json.dump({"secrets_v2": {"status": "ok", "attempts": 1, "error": None}, "file_browser": exhausted}, f)
+    _patch_insert_and_deploy(monkeypatch)
+    (outcome,) = [o for o in _deploy(cfg_with_apps) if o.name == "file_browser"]
+    assert (outcome.status, outcome.attempts) == ("failed", da.MAX_RETRY_ATTEMPTS)
+
+    retry_default_apps_migration.migrate(Path(cfg_with_apps.default_apps_sentinel_path).parent)
+    startup.retry_pending_default_apps(cfg_with_apps)
+
+    with open(cfg_with_apps.default_apps_sentinel_path) as f:
+        sentinel = json.load(f)
+    assert sentinel["file_browser"]["status"] == "ok"
+    assert sentinel["secrets_v2"] == {"status": "ok", "attempts": 1, "error": None}
 
 
 def test_malformed_sentinel_is_ignored(cfg_with_apps, monkeypatch):
@@ -320,6 +400,7 @@ def test_remote_url_clone_failure_is_retried(cfg_with_apps, monkeypatch):
         return None, None, "fake network error"
 
     monkeypatch.setattr(da, "clone_and_read_manifest", always_fail)
+    monkeypatch.setattr(da, "ATTEMPT_SPACING_SECONDS", 0)
 
     cfg = cfg_with_apps.evolve(default_apps=["https://github.com/foo/bar"])
 

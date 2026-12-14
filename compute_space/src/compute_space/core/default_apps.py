@@ -20,6 +20,7 @@ import shutil
 import sqlite3
 import tempfile
 import threading
+import time
 from typing import Any
 
 import attr
@@ -38,6 +39,10 @@ from compute_space.core.manifest import find_manifest_path
 from compute_space.core.manifest import parse_manifest
 
 MAX_RETRY_ATTEMPTS = 3
+
+# A failure this soon after the last counted one doesn't use up another attempt. /setup is followed within seconds
+# by a router restart that retries, and that retry shouldn't leave a failure at setup with only one boot retry.
+ATTEMPT_SPACING_SECONDS = 10 * 60
 
 # Hard upper bound on a single remote clone attempt before
 # ``_run_clone_in_thread`` gives up and returns a failure.  ``clone_and_read_manifest``
@@ -228,7 +233,8 @@ def _install_one(spec: str, config: Config, db: sqlite3.Connection) -> tuple[str
 def deploy_default_apps(config: Config, db: sqlite3.Connection) -> list[DefaultAppOutcome]:
     """Deploy ``config.default_apps``, then ``config.seed_apps``.  Idempotent
     across boots.  ok/skipped are terminal; failed retries up to
-    MAX_RETRY_ATTEMPTS.  Never raises."""
+    MAX_RETRY_ATTEMPTS, counting at most one failure per
+    ATTEMPT_SPACING_SECONDS.  Never raises."""
     # An entry in both lists is deployed once.
     specs = list(dict.fromkeys([*config.default_apps, *config.seed_apps]))
     if not specs:
@@ -257,9 +263,20 @@ def deploy_default_apps(config: Config, db: sqlite3.Connection) -> list[DefaultA
         except Exception as exc:
             status, error = "failed", f"unexpected: {exc}"
 
-        attempts = prior_attempts + 1 if status == "failed" else 1
-        outcomes.append(DefaultAppOutcome(spec, status, attempts, error))
-        sentinel[spec] = {"status": status, "attempts": attempts, "error": error}
+        entry: dict[str, Any] = {"status": status, "attempts": 1, "error": error}
+        if status == "failed":
+            now = time.time()
+            counted_at = prior.get("counted_at")
+            if (
+                prior_attempts > 0
+                and isinstance(counted_at, (int, float))
+                and 0 <= now - counted_at < ATTEMPT_SPACING_SECONDS
+            ):
+                entry.update(attempts=prior_attempts, counted_at=counted_at)
+            else:
+                entry.update(attempts=prior_attempts + 1, counted_at=now)
+        outcomes.append(DefaultAppOutcome(spec, status, entry["attempts"], error))
+        sentinel[spec] = entry
 
     _write_sentinel(config.default_apps_sentinel_path, sentinel)
 
