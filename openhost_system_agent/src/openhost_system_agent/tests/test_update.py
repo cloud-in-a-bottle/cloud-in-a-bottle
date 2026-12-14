@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 
 import git
@@ -258,6 +259,32 @@ def test_fetch_updates_without_origin_raises(tmp_path: Path, monkeypatch: pytest
 
     with pytest.raises(RuntimeError, match="origin"):
         update_mod.fetch_updates()
+
+
+def test_concurrent_fetch_updates_do_not_race_on_ref_locks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    remote = _make_repo(tmp_path / "remote", ["v1.0.0"])
+    _clone_at(remote, tmp_path / "local", checkout="v1.0.0")
+    # A fresh Repo per call, like separate agent processes.
+    monkeypatch.setattr(update_mod, "_repo", lambda: git.Repo(tmp_path / "local"))
+
+    errors: list[BaseException] = []
+
+    def check() -> None:
+        try:
+            update_mod.fetch_updates()
+        except BaseException as e:
+            errors.append(e)
+
+    # Unserialized, both fetches update origin/main and one fails nearly every round.
+    for i in range(10):
+        _commit(remote, f"advance {i}")
+        threads = [threading.Thread(target=check) for _ in range(3)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+
+    assert errors == []
 
 
 # ── apply_update ─────────────────────────────────────────────────────
