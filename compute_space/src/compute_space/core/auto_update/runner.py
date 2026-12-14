@@ -60,8 +60,9 @@ async def _check_if_update_possible(now: datetime) -> AutoUpdateLastRun | None:
     status = await system_agent_status()
     if not status.ok and status.reason != "behind":
         return AutoUpdateLastRun(at=now, outcome=AutoUpdateOutcome.FAILED, detail=status.message)
-    # A "behind" host has system migrations pending, which the update applies.
-    if fetch.state == "UP_TO_DATE" and status.ok:
+    # A "behind" host has system migrations pending, which the update applies. With nothing else to apply, it still
+    # runs when installed updates are waiting on a reboot: the walk ends by rebooting.
+    if fetch.state == "UP_TO_DATE" and status.ok and not status.reboot_pending:
         return AutoUpdateLastRun(at=now, outcome=AutoUpdateOutcome.UP_TO_DATE)
     return None
 

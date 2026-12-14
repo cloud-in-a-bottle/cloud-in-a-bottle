@@ -61,3 +61,6 @@ class MigrationStatus:
     message: str
     current_host_version: int
     expected_version: int
+    # Installed updates are waiting on a reboot that nothing holds up: the next update walk reboots instead of
+    # restarting openhost.
+    reboot_pending: bool = False
