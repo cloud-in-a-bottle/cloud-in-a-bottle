@@ -59,7 +59,7 @@ def reboot_if_safe() -> bool:
     rebooting = False
     try:
         for path in _DPKG_LOCKS:
-            fds.append(os.open(path, os.O_RDWR | os.O_CREAT, 0o640))
+            fds.append(os.open(path, os.O_RDWR | os.O_CREAT, 0o600))
             fcntl.lockf(fds[-1], fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError as e:
         logger.info(f"installed updates need a reboot, but package updates are being installed ({e})")
