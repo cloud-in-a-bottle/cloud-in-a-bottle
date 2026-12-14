@@ -16,12 +16,12 @@ link.addEventListener("click", event => {
         // Load this URL again, sending this page as the Referer. reload() won't do it (Firefox resends the
         // original, empty Referer), nor will going to the same URL (the URL may contain a #fragment, which
         // would just result in a scroll instead of a reload). So give this page a different URL first, then go
-        // to the real one.
+        // to the real one. replace() rather than assign(), so Back skips the placeholder instead of loading it.
         const target = window.location.href;
         const placeholder = new URL(target);
         placeholder.search += "&continue";
         history.replaceState(null, "", placeholder);
-        window.location.assign(target);
+        window.location.replace(target);
     }
 });
 """

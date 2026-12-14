@@ -68,6 +68,42 @@ def test_continue_click_preserves_deep_link(page: Page, fragment: str) -> None:
     assert referers[1] is not None and referers[1].startswith("http://navigation.test/")
 
 
+@pytest.mark.parametrize("fragment", ["", "#post"])
+def test_back_after_continue_skips_the_confirmation(page: Page, fragment: str) -> None:
+    start = "http://navigation.test/start"
+    target = "http://navigation.test/deep?one=1"
+    requests: list[str] = []
+
+    def respond(route: Route) -> None:
+        requests.append(route.request.url)
+        if route.request.url == start:
+            route.fulfill(content_type="text/html", body="<h1>Start page</h1>")
+        elif route.request.headers.get("referer") is None:
+            response = confirm_navigation_response()
+            route.fulfill(
+                status=response.status_code,
+                headers={**response.headers, "content-type": "text/html"},
+                body=response.content,
+            )
+        else:
+            route.fulfill(content_type="text/html", body="<h1>App is ready</h1>")
+
+    page.route("http://navigation.test/**", respond)
+    page.goto(start)
+    page.goto(target + fragment)
+    page.get_by_role("link", name="Continue").click()
+    expect(page.get_by_role("heading", name="App is ready")).to_be_visible()
+    assert page.url == target + fragment
+
+    page.go_back()
+    expect(page.get_by_role("heading", name="Start page")).to_be_visible()
+    assert page.url == start
+    page.go_forward()
+    expect(page.get_by_role("heading", name="App is ready")).to_be_visible()
+    assert page.url == target + fragment
+    assert all("continue" not in url for url in requests), requests
+
+
 def _unused_port() -> int:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
