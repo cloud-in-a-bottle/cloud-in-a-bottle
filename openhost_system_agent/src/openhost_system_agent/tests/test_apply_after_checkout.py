@@ -35,8 +35,7 @@ _GIT_ENV = {
 @pytest.fixture(autouse=True)
 def _no_reboot_needed(monkeypatch: pytest.MonkeyPatch) -> None:
     # Never let a test read this machine's own reboot flag and reboot it.
-    monkeypatch.setattr(aac, "reboot_pending", lambda: False)
-    monkeypatch.setattr(aac, "reboot_host", lambda: pytest.fail("reboot_host called"))
+    monkeypatch.setattr(aac, "reboot_if_safe", lambda: False)
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -373,20 +372,18 @@ def progress_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
-def _finish_walk(monkeypatch: pytest.MonkeyPatch, pending: bool, refusal: Exception | None = None) -> list[str]:
+def _finish_walk(monkeypatch: pytest.MonkeyPatch, rebooted: bool) -> list[str]:
     """Run a walk that is already on its destination, returning how it ended."""
     ended: list[str] = []
 
-    def _reboot() -> None:
+    def _reboot() -> bool:
         ended.append("reboot")
-        if refusal is not None:
-            raise refusal
+        return rebooted
 
     def _ok(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
         return subprocess.CompletedProcess(args=[], returncode=0)
 
-    monkeypatch.setattr(aac, "reboot_pending", lambda: pending)
-    monkeypatch.setattr(aac, "reboot_host", _reboot)
+    monkeypatch.setattr(aac, "reboot_if_safe", _reboot)
     with (
         patch.object(aac, "_ensure_repo_trusted"),
         patch.object(aac, "apply_system_migrations"),
@@ -403,7 +400,7 @@ def test_main_records_restarting_not_done(progress_dir: Path, monkeypatch: pytes
     # The pre-start record must be the NON-terminal "restarting": the terminal
     # "done" is appended by the freshly booted compute_space, so the /updating
     # page can't finish against the old instance right before it dies.
-    assert _finish_walk(monkeypatch, pending=False) == ["start"]
+    assert _finish_walk(monkeypatch, rebooted=False) == ["reboot", "start"]
 
     entries = updater_progress.read_entries()
     assert entries, "expected progress entries"
@@ -430,14 +427,5 @@ def test_main_records_failed_on_unhandled_error(progress_dir: Path) -> None:
 def test_walk_reboots_instead_of_restarting_when_updates_need_it(
     progress_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert _finish_walk(monkeypatch, pending=True) == ["reboot"]
-    entries = updater_progress.read_entries()
-    # Still the non-terminal "restarting": the compute_space that boots next appends "done".
-    assert entries[-1]["phase"] == updater_progress.Phase.RESTARTING
-    assert "Rebooting" in str(entries[-1]["message"])
-
-
-def test_walk_restarts_when_the_reboot_is_refused(progress_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    refusal = subprocess.CalledProcessError(1, ["systemctl"], "", "refused")
-    assert _finish_walk(monkeypatch, pending=True, refusal=refusal) == ["reboot", "start"]
-    assert updater_progress.read_entries()[-1]["message"] == "Update complete. Starting\u2026"
+    # Once the reboot is queued, nothing may start openhost ahead of it.
+    assert _finish_walk(monkeypatch, rebooted=True) == ["reboot"]

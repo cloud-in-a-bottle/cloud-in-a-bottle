@@ -41,8 +41,7 @@ from pathlib import Path
 from openhost_system_agent.detach import start_openhost
 from openhost_system_agent.git_commands import git_command
 from openhost_system_agent.migrations.runner import apply_system_migrations
-from openhost_system_agent.reboot import reboot_host
-from openhost_system_agent.reboot import reboot_pending
+from openhost_system_agent.reboot import reboot_if_safe
 from openhost_system_agent.reclaim import reclaim_host_ownership
 from openhost_system_agent.release_tags import RC_TAG as _RC_TAG
 from openhost_system_agent.release_tags import RELEASE_TAG as _RELEASE_TAG
@@ -228,17 +227,9 @@ def _apply(project: str) -> None:
         os.execv(sys.executable, [sys.executable, str(Path(__file__).resolve())])
 
     # openhost is already down, so this is the cheapest moment for a reboot that
-    # installed updates are waiting on; openhost starts again on boot. Like the
-    # restart's, this record is not terminal: the next compute_space appends "done".
-    if reboot_pending():
-        progress.record(
-            progress.Phase.RESTARTING, "Update complete. Rebooting to finish installing system updates\u2026"
-        )
-        try:
-            reboot_host()
-            return
-        except (OSError, subprocess.SubprocessError) as e:
-            print(f"could not reboot, starting openhost instead: {e}", file=sys.stderr)
+    # installed updates are waiting on; openhost starts again on boot.
+    if reboot_if_safe():
+        return
 
     # NOT terminal (see Phase.RESTARTING): only the freshly booted compute_space
     # appends "done", so the page can't finish against the about-to-die instance.
