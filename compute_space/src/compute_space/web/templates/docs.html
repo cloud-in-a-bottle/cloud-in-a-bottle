@@ -10,6 +10,7 @@
 {% endblock %}
 
 {% block content %}
+{% from "_components/section.html" import section_head %}
 {#- The copy controls swap between these two glyphs. Inline symbols rather than icon files because the glyph takes
     the link's colour, which an <img> cannot. -#}
 <svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false">
@@ -24,13 +25,13 @@
   </symbol>
 </svg>
 
+{% call section_head("Cloud in a Bottle Manual") %}{{ manual_copy_button | safe }}{% endcall %}
 <div class="docs">
   {#- A disclosure so the contents can fold away on a phone, where they would otherwise push the page down. It ships
       open, and docs.js closes it on narrow screens; on a wide screen the summary is hidden and the list always shows. -#}
   <details class="docs-nav" open>
     <summary class="btn docs-nav__toggle">Contents</summary>
     <nav class="docs-nav__body" aria-label="Manual contents">
-      <p class="docs-nav__title"><a href="/docs/">Cloud in a Bottle Manual</a>{{ manual_copy_button | safe }}</p>
       {% for section in sections %}
       <div class="docs-nav__section">
         {% if section.title %}<h2 class="section-label">{{ section.title }}</h2>{% endif %}

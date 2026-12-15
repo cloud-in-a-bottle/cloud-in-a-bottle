@@ -24,19 +24,6 @@
   margin-bottom: var(--space-4);
 }
 
-.docs-nav__title {
-  margin: 0 0 var(--space-5);
-  font-weight: var(--weight-emphasized);
-}
-
-.docs-nav__title a {
-  text-decoration: none;
-}
-
-.docs-nav__title a:hover {
-  text-decoration: underline;
-}
-
 .docs-nav__section {
   margin-bottom: var(--space-5);
 }
@@ -181,11 +168,12 @@
   opacity: 0;
 }
 
+/* The page's control shows on hover of its heading; the manual's sits in the section head as a plain action. */
 h1:hover .copy-md,
-.docs-nav__title:hover .copy-md,
 .copy-md:focus-visible,
 .copy-md.copied,
-.page-actions .copy-md {
+.page-actions .copy-md,
+.section-head .copy-md {
   opacity: 1;
 }
 
