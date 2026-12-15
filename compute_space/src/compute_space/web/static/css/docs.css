@@ -255,10 +255,10 @@ h1:hover .copy-md,
     display: none;
   }
 
-  /* In the same panel as a page, since it stands in for one. */
+  /* In the same panel as a page, since it stands in for one: .panel's phone inset. */
   .docs--index .docs-nav {
     display: block;
-    padding: var(--space-6);
+    padding: var(--space-5) var(--space-4);
     background: var(--bg-surface);
     border: var(--border-w) solid var(--fg-border);
     box-shadow: var(--shadow-card);
