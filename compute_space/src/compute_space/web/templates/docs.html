@@ -30,6 +30,8 @@
     its body, with the browser's back button as the way to the tree. -#}
 <div class="docs{% if is_index %} docs--index{% endif %}">
   <nav class="docs-nav" aria-label="Manual contents">
+    {#- The phone index is a page, so it gets a page title; beside a page the list needs none. -#}
+    <h1 class="docs-nav__heading">Contents</h1>
     {% for section in sections %}
     <div class="docs-nav__section">
       {% if section.title %}<h2 class="section-label">{{ section.title }}</h2>{% endif %}

@@ -11,6 +11,10 @@
 
 /* ── Contents ──────────────────────────────────────────────────────── */
 
+.docs-nav__heading {
+  display: none;
+}
+
 .docs-nav__section {
   margin-bottom: var(--space-5);
 }
@@ -262,6 +266,13 @@ h1:hover .copy-md,
 
   .docs--index .docs-nav__section:last-child {
     margin-bottom: 0;
+  }
+
+  .docs--index .docs-nav__heading {
+    display: block;
+    margin: 0 0 var(--space-5);
+    font-size: 20px;
+    line-height: 1.3;
   }
 
   /* The index shows no page, so none of its entries is the current one. */
