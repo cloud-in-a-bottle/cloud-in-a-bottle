@@ -226,6 +226,11 @@ h1:hover .copy-md,
   .docs-nav__toggle {
     display: none;
   }
+
+  /* Start the list level with the page's title, inside the panel's padding, rather than with the panel's edge. */
+  .docs-nav {
+    padding-top: calc(var(--space-6) + var(--space-1));
+  }
 }
 
 /* With room beside the column, the page takes the whole column and the contents hang in the margin to its left,
