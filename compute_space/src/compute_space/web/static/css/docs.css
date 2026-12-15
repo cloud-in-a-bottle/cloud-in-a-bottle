@@ -205,6 +205,11 @@
   margin: 0 0 var(--space-4);
 }
 
+/* An identifier in a table cell stays whole; the table scrolls instead. */
+.docs-page td code {
+  overflow-wrap: normal;
+}
+
 .docs-page th {
   white-space: normal;
 }
@@ -284,27 +289,24 @@ h1:hover .copy-md,
 /* ── Wide screens: the contents beside the page ─────────────────────── */
 
 @media (min-width: 641px) {
-  /* Start the list level with the page's title, inside the panel's padding, rather than with the panel's edge. */
+  /* The contents stay in view while the page scrolls, and scroll on their own if the window is too short for
+     them; the height stops above the grass, so no entry sits over it. The top padding starts the list level
+     with the page's title, inside the panel's padding, rather than with the panel's edge. */
   .docs-nav {
+    position: sticky;
+    top: 0;
+    max-height: calc(100vh - var(--grass-height));
+    overflow-y: auto;
     padding-top: calc(var(--space-6) + var(--space-1));
   }
 }
 
 /* With room beside the column, the page takes the whole column and the contents hang in the margin to its left,
-   so the prose is as wide as every other page's content. The threshold is the column, its gutters, the contents
-   and the gap between them. */
+   so the prose is as wide as every other page's content: the grid grows leftward by the contents' track. The
+   threshold is the column, its gutters, the contents and the gap between them. */
 @media (min-width: 1040px) {
   .docs {
-    position: relative;
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .docs-nav {
-    position: absolute;
-    top: 0;
-    right: 100%;
-    width: 180px;
-    margin-right: var(--space-6);
+    margin-left: calc(-180px - var(--space-6));
   }
 }
 
