@@ -5,6 +5,7 @@ import os
 import time
 from collections.abc import Sequence
 
+import attr
 from loguru import logger
 
 from openhost_system_agent.migrations.base import SystemMigration
@@ -18,6 +19,13 @@ from openhost_system_agent.migrations.migration_log import read_log
 from openhost_system_agent.migrations.registry import REGISTRY
 from openhost_system_agent.migrations.registry import latest_registry_version
 from openhost_system_agent.migrations.registry import validate_registry
+from openhost_system_agent.updater.paths import data_dir
+
+
+@attr.s(auto_attribs=True, frozen=True)
+class StartedLog:
+    version: int
+    created: bool
 
 
 def apply_system_migrations(
@@ -93,3 +101,32 @@ def apply_system_migrations(
         logger.info(f"System is at version {current} (up to date)")
 
     return applied
+
+
+def start_migration_log(
+    migrations_path: str = MIGRATIONS_PATH,
+    registry: Sequence[SystemMigration] | None = None,
+) -> StartedLog:
+    """Start the migration log of a host that provisioning has just set up. Provisioning leaves a new host in the latest
+    system state, so it starts at the latest version with nothing to apply. A host with router data but no log predates
+    the log, so it starts at v1 and still gets every migration, including those that convert old data. Does nothing if
+    the log already exists."""
+    if registry is None:
+        registry = REGISTRY
+    validate_registry(registry)
+    entries = read_log(migrations_path)
+    if entries:
+        return StartedLog(version=current_host_version(entries), created=False)
+    configure_migration_data_dir()
+    version = 1 if (data_dir() / "router.db").exists() else latest_registry_version(registry)
+    append_entry(
+        migrations_path,
+        MigrationLogEntry(
+            version=version,
+            timestamp=datetime.datetime.now(datetime.UTC).isoformat(),
+            success=True,
+            error=None,
+        ),
+    )
+    logger.info(f"Started the system migration log at version {version}")
+    return StartedLog(version=version, created=True)

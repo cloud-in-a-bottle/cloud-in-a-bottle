@@ -10,6 +10,7 @@ import cappa
 
 from openhost_system_agent.detach import reset_openhost_start_limit
 from openhost_system_agent.migrations.runner import apply_system_migrations
+from openhost_system_agent.migrations.runner import start_migration_log
 from openhost_system_agent.reboot import reboot_pending
 from openhost_system_agent.status import get_migration_status
 from openhost_system_agent.swap import get_swap_status
@@ -81,6 +82,16 @@ class UpdateCmd:
         # as the apply walk. The caller must stop the router before invoking it.
         try:
             print(json.dumps({"ok": True, "applied": apply_system_migrations()}))
+        except Exception as e:
+            _error(str(e))
+
+    @cappa.command(
+        name="start-migration-log",
+        help="Start the system migration log on a newly provisioned host (does nothing if it already exists).",
+    )
+    def start_log(self) -> None:
+        try:
+            _output(start_migration_log())
         except Exception as e:
             _error(str(e))
 

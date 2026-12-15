@@ -2,9 +2,8 @@
 scrub the now-captured ``zone_domain`` / ``tls_enabled`` lines from ``config.toml``.
 
 This is the **old-instance (upgrade)** path of the config/domains consolidation.  Fresh installs
-don't run agent migrations at first boot (ansible stamps the log at v1 and the agent applies v2+ only
-on ``openhost update``), so they seed at runtime via the router's own first-boot seed; for them this
-migration is a no-op capture and just scrubs on a later update.
+never run it (ansible starts their migration log at the latest version), so they seed at runtime via
+the router's own first-boot seed.
 
 It runs as root, during ``openhost update``, **before** the router restarts — so it does the
 *capture* itself.  (A scrub-only migration would strip ``zone_domain`` before the router's runtime
