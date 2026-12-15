@@ -36,13 +36,19 @@ from typing import Any
 
 import pytest
 from litestar import Litestar
+from litestar.di import Provide
+from litestar.plugins.jinja import JinjaTemplateEngine
+from litestar.template.config import TemplateConfig
 from litestar.testing import TestClient
 
 import compute_space.web.routes.docs as docs_routes
+from compute_space.config import provide_config
 from compute_space.config import set_active_config
 from compute_space.core.apps import RESERVED_PATHS
 from compute_space.db import init_db
-from compute_space.tests._litestar_helpers import make_test_app
+from compute_space.db import provide_db
+from compute_space.tests._litestar_helpers import stash_zone_middleware
+from compute_space.web.app import _template_globals
 from compute_space.web.routes.docs import docs_routes as docs_router
 
 
@@ -114,7 +120,33 @@ def _client(repo_root: Path) -> tuple[TestClient[Litestar], Any]:
     set_active_config(cfg)  # type: ignore[arg-type]
     # make_test_app's zone middleware opens the DB on every request, so point get_db() at a temp one.
     init_db(str(repo_root.parent / "router.db"))
-    return TestClient(app=make_test_app(docs_router)), cfg
+    return TestClient(app=_build_app(cfg)), cfg
+
+
+def _build_app(cfg: Any) -> Litestar:
+    """The docs route renders through the shared page template, so the app needs the engine and its globals."""
+    web_dir = Path(__file__).resolve().parents[1] / "web"
+    template_config: TemplateConfig[JinjaTemplateEngine] = TemplateConfig(
+        directory=web_dir / "templates",
+        engine=JinjaTemplateEngine,
+    )
+
+    def _install_globals(app: Litestar) -> None:
+        engine = app.template_engine
+        if isinstance(engine, JinjaTemplateEngine):
+            engine.engine.globals.update(_template_globals(cfg, web_dir / "static"))
+
+    return Litestar(
+        route_handlers=[docs_router],
+        template_config=template_config,
+        dependencies={
+            "config": Provide(provide_config, sync_to_thread=False),
+            "db": Provide(provide_db),
+        },
+        middleware=[stash_zone_middleware],
+        on_startup=[_install_globals],
+        openapi_config=None,
+    )
 
 
 @pytest.fixture
@@ -183,7 +215,8 @@ def test_active_sidebar_link_marked(client_with_docs: TestClient[Litestar]) -> N
     """The currently-rendered page's sidebar link gets ``class="active"``."""
     resp = client_with_docs.get("/docs/manifest_spec")
     body = resp.text
-    assert 'href="/docs/manifest_spec"' in body and "active" in body
+    assert re.search(r'href="/docs/manifest_spec" aria-current="page"', body)
+    assert 'href="/docs/routing" aria-current' not in body
 
 
 def test_page_carries_space_icon_nav(client_with_docs: TestClient[Litestar]) -> None:
@@ -362,7 +395,7 @@ def test_copy_controls(client_with_docs: TestClient[Litestar]) -> None:
     to the markdown it copies, so both survive JS or the clipboard API being unavailable."""
     body = client_with_docs.get("/docs/manifest_spec").text
     assert re.findall(r'<a class="copy-md" href="([^"]+)"', body) == ["/docs/all.md", "/docs/manifest_spec.md"]
-    heading = re.search(r"<h1[^>]*>(.*?)</h1>", body[body.index('<main class="content"') :], re.S)
+    heading = re.search(r"<h1[^>]*>(.*?)</h1>", body[body.index('<main class="docs-page') :], re.S)
     assert heading is not None and 'href="/docs/manifest_spec.md"' in heading.group(1)
     assert "Copy <b>entire</b> manual" in body
 
