@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import fcntl
-import functools
 import os
 import sys
 import urllib.parse
-from collections.abc import Callable
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import NoReturn
 
@@ -65,22 +65,22 @@ def _get_remote(repo: git.Repo) -> git.Remote:
         raise RuntimeError("remote 'origin' is not set") from e
 
 
-def _holding_repo_lock[**P, T](func: Callable[P, T]) -> Callable[P, T]:
+@contextmanager
+def _repo_lock() -> Iterator[None]:
     """Serialize the agent's commands that fetch or write the repo.
 
     Each Settings check is its own agent process, and a reload, a second tab or the
     schedule can overlap them. Unserialized, two fetches race on ref lockfiles ("cannot
     lock ref"), and one's ownership reclaim trips over the other's transient lockfiles.
     The lock is not inherited across exec, so the walk releases it on handing off.
+
+    Not reentrant: each use opens the lock file anew, so a command holding it that
+    enters it again (one decorated function calling another) deadlocks. Only use it
+    on top-level commands.
     """
-
-    @functools.wraps(func)
-    def wrapper(*args: P.args, **kwargs: P.kwargs) -> T:
-        with open(Path(_repo().git_dir) / "openhost-repo.flock", "a") as lock:
-            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
-            return func(*args, **kwargs)
-
-    return wrapper
+    with open(Path(_repo().git_dir) / "openhost-repo.flock", "a") as lock:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        yield
 
 
 def _fetch_chown_host(repo: git.Repo, *args: str, **kwargs: object) -> None:
@@ -274,7 +274,7 @@ def _next_step(repo: git.Repo) -> str | None:
 # ── Fetch / diff / apply ─────────────────────────────────────────────
 
 
-@_holding_repo_lock
+@_repo_lock()
 def fetch_updates() -> FetchResult:
     repo = _repo()
     _get_remote(repo)
@@ -383,7 +383,7 @@ def start_apply(wait: bool = False) -> None:
         raise RuntimeError(str(last.get("message") or "the update failed"))
 
 
-@_holding_repo_lock
+@_repo_lock()
 def apply_update() -> NoReturn:
     """The walk, running as openhost-apply.service outside openhost's cgroup.
 
@@ -492,7 +492,7 @@ def _is_remote_branch(repo: git.Repo, name: str) -> bool:
         return False
 
 
-@_holding_repo_lock
+@_repo_lock()
 def set_remote_url(spec: str) -> RemoteInfo:
     remote = parse_remote(spec)
 
@@ -524,7 +524,7 @@ def set_remote_url(spec: str) -> RemoteInfo:
     return get_remote_info()
 
 
-@_holding_repo_lock
+@_repo_lock()
 def set_prereleases(enabled: bool) -> RemoteInfo:
     """Opt in to (or out of) release candidates on the tags channel.
 
