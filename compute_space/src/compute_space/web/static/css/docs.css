@@ -240,6 +240,24 @@ h1:hover .copy-md,
   }
 }
 
+/* With room beside the column, the page takes the whole column and the contents hang in the margin to its left,
+   so the prose is as wide as every other page's content. The threshold is the column, its gutters, the contents
+   and the gap between them. */
+@media (min-width: 1040px) {
+  .docs {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .docs-nav {
+    position: absolute;
+    top: 0;
+    right: 100%;
+    width: 180px;
+    margin-right: var(--space-6);
+  }
+}
+
 @media (max-width: 640px) {
   .docs {
     grid-template-columns: 1fr;
