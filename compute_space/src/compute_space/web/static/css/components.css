@@ -1419,8 +1419,8 @@ select {
   margin: 0;
   padding: var(--space-3);
   list-style: none;
-  background: var(--fg-primary);
-  color: var(--fg-inverted);
+  background: var(--bg-console);
+  color: var(--fg-console);
   font-size: var(--text-body-sm);
   max-height: 30em;
   overflow-y: auto;
@@ -1434,7 +1434,7 @@ select {
 
 .log-list .ts {
   flex: none;
-  color: var(--fg-inverted-secondary);
+  color: var(--fg-console-secondary);
 }
 
 .is-expired td {
@@ -1481,7 +1481,7 @@ select {
   height: calc(100vh - 220px);
   min-height: 20em;
   padding: var(--space-2);
-  background: var(--fg-primary);
+  background: var(--bg-console);
   border: var(--border-w) solid var(--fg-border);
   box-shadow: var(--shadow-card);
   overflow: hidden;

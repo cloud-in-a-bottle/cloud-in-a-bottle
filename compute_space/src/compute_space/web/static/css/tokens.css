@@ -28,6 +28,12 @@
   --fg-inverted: #ffffff;
   --fg-inverted-secondary: rgb(255 255 255 / 0.6);
 
+  /* Consoles (terminal, logs) stay dark in every style, so they get their own
+     colors rather than borrowing the page's inverse, which turns light in dark mode. */
+  --bg-console: #121212;
+  --fg-console: #ffffff;
+  --fg-console-secondary: rgb(255 255 255 / 0.6);
+
   /* fg/status */
   --fg-status-negative: #9f3a34;
   --fg-status-positive: #486839;
