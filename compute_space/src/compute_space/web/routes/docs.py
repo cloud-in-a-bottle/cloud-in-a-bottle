@@ -125,12 +125,13 @@ def _render_fence_with_pygments(
         # No language tag (or unrecognised) — emit a plain block.
         # ``html_escape`` (markupsafe) prevents the code contents
         # from being interpreted as HTML markup.
-        return f"<pre><code>{html_escape(code)}</code></pre>\n"
+        return f'<pre tabindex="0"><code>{html_escape(code)}</code></pre>\n'
     formatter = HtmlFormatter(nowrap=False, cssclass="codehilite")
     # ``pygments.highlight`` is typed ``Any`` upstream; explicit
     # cast keeps mypy strict-no-any-return happy.
     rendered: str = highlight(code, lexer, formatter)
-    return rendered
+    # Long lines scroll inside the block, so it has to be reachable from the keyboard.
+    return rendered.replace("<pre>", '<pre tabindex="0">', 1)
 
 
 # The rules below take markdown-it-py's render-rule arguments (renderer, tokens, idx, options, env) and need none
@@ -138,8 +139,9 @@ def _render_fence_with_pygments(
 
 
 def _render_table_open(*_: object) -> str:
-    """Wide tables (the manifest spec has several) scroll inside the panel instead of forcing the page wide."""
-    return '<div class="table-scroll">\n<table>\n'
+    """Wide tables (the manifest spec has several) scroll inside the panel instead of forcing the page wide. A region
+    that scrolls has to be reachable from the keyboard, hence the tabindex."""
+    return '<div class="table-scroll" tabindex="0">\n<table>\n'
 
 
 def _render_table_close(*_: object) -> str:
@@ -152,18 +154,6 @@ def _render_hr(*_: object) -> str:
 
 def _render_blockquote_open(*_: object) -> str:
     return '<blockquote class="notice">\n'
-
-
-# Token colours for highlighted code: one set for the light styles, one for the dark ones. Only the token rules;
-# the block itself (background, border, padding) is styled by docs.css with the page's own tokens.
-PYGMENTS_CSS = "\n".join(
-    [
-        *HtmlFormatter(style="default").get_token_style_defs(".codehilite"),
-        *HtmlFormatter(style="native").get_token_style_defs(
-            ['[data-style="dark"] .codehilite', '[data-style="simple-dark"] .codehilite']
-        ),
-    ]
-)
 
 
 _MD = _build_md()
@@ -556,7 +546,6 @@ def _render_doc(slug: str, *, is_index: bool = False) -> Template:
             "page_title": page_title,
             "prev_link": prev_l,
             "next_link": next_l,
-            "pygments_css": PYGMENTS_CSS,
             "manual_copy_button": _copy_button(_ALL_MARKDOWN_PATH, _MANUAL_TIP, "Copy the entire manual as Markdown"),
         },
     )

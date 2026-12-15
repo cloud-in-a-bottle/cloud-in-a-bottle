@@ -30,10 +30,13 @@
 }
 
 .docs-nav__list li {
-  margin: 0 0 var(--space-1);
+  margin: 0;
 }
 
+/* Block links with vertical padding, so each row is a touch target of at least 24px. */
 .docs-nav__link {
+  display: block;
+  padding: var(--space-1) 0;
   color: var(--fg-secondary);
   text-decoration: none;
 }
@@ -126,10 +129,75 @@
   font-size: inherit;
 }
 
-/* Placeholders like <app> are not errors in a code sample; Pygments would box them in red. */
-.docs-page .codehilite .err {
-  color: inherit;
-  background: none;
+/* Highlighted code. Pygments only classifies the tokens (.k keyword, .s string and so on); the colours are the
+   page's own status tokens, so they follow the theme and keep contrast on the block's background. Five groups
+   are enough to read a sample by: comments, keywords, strings, numbers and the names of things. Anything else,
+   including placeholders like <app> that Pygments marks as errors, is plain text. */
+.docs-page .codehilite .c,
+.docs-page .codehilite .ch,
+.docs-page .codehilite .cm,
+.docs-page .codehilite .cp,
+.docs-page .codehilite .cpf,
+.docs-page .codehilite .c1,
+.docs-page .codehilite .cs {
+  color: var(--fg-status-info);
+  font-style: italic;
+}
+
+.docs-page .codehilite .k,
+.docs-page .codehilite .kc,
+.docs-page .codehilite .kd,
+.docs-page .codehilite .kn,
+.docs-page .codehilite .kp,
+.docs-page .codehilite .kr,
+.docs-page .codehilite .kt,
+.docs-page .codehilite .gh,
+.docs-page .codehilite .gu {
+  font-weight: var(--weight-emphasized);
+}
+
+.docs-page .codehilite .s,
+.docs-page .codehilite .sa,
+.docs-page .codehilite .sb,
+.docs-page .codehilite .sc,
+.docs-page .codehilite .dl,
+.docs-page .codehilite .sd,
+.docs-page .codehilite .s2,
+.docs-page .codehilite .se,
+.docs-page .codehilite .sh,
+.docs-page .codehilite .si,
+.docs-page .codehilite .sx,
+.docs-page .codehilite .sr,
+.docs-page .codehilite .s1,
+.docs-page .codehilite .ss {
+  color: var(--fg-status-negative);
+}
+
+.docs-page .codehilite .m,
+.docs-page .codehilite .mb,
+.docs-page .codehilite .mf,
+.docs-page .codehilite .mh,
+.docs-page .codehilite .mi,
+.docs-page .codehilite .il,
+.docs-page .codehilite .mo {
+  color: var(--fg-status-warning);
+}
+
+.docs-page .codehilite .na,
+.docs-page .codehilite .nb,
+.docs-page .codehilite .nc,
+.docs-page .codehilite .nd,
+.docs-page .codehilite .ne,
+.docs-page .codehilite .nf,
+.docs-page .codehilite .fm,
+.docs-page .codehilite .nt,
+.docs-page .codehilite .nv,
+.docs-page .codehilite .vc,
+.docs-page .codehilite .vg,
+.docs-page .codehilite .vi,
+.docs-page .codehilite .vm,
+.docs-page .codehilite .bp {
+  color: var(--fg-status-positive);
 }
 
 /* The table-scroll wrapper comes from the markdown renderer; the panel already styles the table. */
@@ -294,27 +362,20 @@ h1:hover .copy-md,
     list-style: disc;
   }
 
-  .docs--index .docs-nav__list li {
-    margin: 0;
+  .docs--index .docs-nav__link {
+    display: inline;
+    padding: 0;
+    color: var(--fg-primary);
+    text-decoration: underline;
   }
 
   .docs--index .docs-nav__list li + li {
     margin-top: var(--space-1);
   }
 
-  .docs--index .docs-nav__link {
-    color: var(--fg-primary);
-    text-decoration: underline;
-  }
-
   /* The index shows no page, so none of its entries is the current one. */
   .docs--index .docs-nav__link[aria-current="page"] {
     font-weight: var(--weight-regular);
-  }
-
-  /* Touch targets: a line of contents per row, with room around each. */
-  .docs-nav__list li {
-    margin-bottom: var(--space-2);
   }
 
   .copy-md {
