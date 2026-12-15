@@ -252,9 +252,6 @@ class TestApplySystemMigrations:
 class TestStartMigrationLog:
     @pytest.fixture
     def log(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-        data = tmp_path / "data"
-        data.mkdir()
-        monkeypatch.setenv("OPENHOST_DATA_DIR", str(data))
         path = tmp_path / "migrations.jsonl"
         monkeypatch.setattr(runner, "MIGRATIONS_PATH", str(path))
         monkeypatch.setattr(runner, "REGISTRY", [MigrationV2(), MigrationV3()])
@@ -263,11 +260,6 @@ class TestStartMigrationLog:
     def test_new_host_starts_at_latest(self, log: Path) -> None:
         assert start_migration_log() == StartMigrationLogResponse(version=3, created=True)
         assert current_host_version(read_log(str(log))) == 3
-
-    def test_host_with_router_data_starts_at_v1(self, log: Path, tmp_path: Path) -> None:
-        (tmp_path / "data" / "router.db").touch()
-        assert start_migration_log() == StartMigrationLogResponse(version=1, created=True)
-        assert current_host_version(read_log(str(log))) == 1
 
     def test_existing_log_is_left_alone(self, log: Path) -> None:
         _write_jsonl(log, [{"version": 1, "success": True}, {"version": 2, "success": True}])

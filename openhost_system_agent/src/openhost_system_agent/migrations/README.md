@@ -56,7 +56,7 @@ class Migration{NNNN}{Name}(SystemMigration):
 
 3. Migrations must be **idempotent** — safe to re-run if a previous attempt failed partway through and is retried.
 
-4. Versions must be **contiguous** starting at 2 (v1 is the state of hosts provisioned before the migration log existed).
+4. Versions must be **contiguous** starting at 2 (v1 is the baseline that earlier ansible setups recorded on every new host).
 
 5. Make the same change in the ansible setup. A newly provisioned host starts its log at the latest version (`update start-migration-log`, run by ansible), so it never runs any migration: ansible alone must leave it in the state every migration produces.
 

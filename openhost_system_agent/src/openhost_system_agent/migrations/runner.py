@@ -19,7 +19,6 @@ from openhost_system_agent.migrations.migration_log import read_log
 from openhost_system_agent.migrations.registry import REGISTRY
 from openhost_system_agent.migrations.registry import latest_registry_version
 from openhost_system_agent.migrations.registry import validate_registry
-from openhost_system_agent.updater.paths import data_dir
 
 
 @attr.s(auto_attribs=True, frozen=True)
@@ -105,14 +104,11 @@ def apply_system_migrations(
 
 def start_migration_log() -> StartMigrationLogResponse:
     """Start the migration log of a host that provisioning has just set up. Provisioning leaves a new host in the latest
-    system state, so it starts at the latest version with nothing to apply. A host with router data but no log predates
-    the log, so it starts at v1 and still gets every migration, including those that convert old data. Does nothing if
-    the log already exists."""
+    system state, so it starts at the latest version with nothing to apply. Does nothing if the log already exists."""
     entries = read_log(MIGRATIONS_PATH)
     if entries:
         return StartMigrationLogResponse(version=current_host_version(entries), created=False)
-    configure_migration_data_dir()
-    version = 1 if (data_dir() / "router.db").exists() else latest_registry_version(REGISTRY)
+    version = latest_registry_version(REGISTRY)
     append_entry(
         MIGRATIONS_PATH,
         MigrationLogEntry(
