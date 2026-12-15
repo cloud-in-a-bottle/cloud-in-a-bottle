@@ -1,5 +1,5 @@
-{#- One page of the manual: the SUMMARY.md contents on the left, the rendered markdown on the right. The route
-    renders the markdown body; everything around it is the same shell as every other page. -#}
+{#- One page of the manual: the SUMMARY.md contents beside the rendered markdown. The route renders the markdown
+    body; everything around it is the same shell as every other page. -#}
 {% extends "layout.html" %}
 {% block title_suffix %} - {{ page_title }} - Manual{% endblock %}
 
@@ -26,25 +26,22 @@
 </svg>
 
 {% call section_head("Manual") %}{{ manual_copy_button | safe }}{% endcall %}
-<div class="docs">
-  {#- A disclosure so the contents can fold away on a phone, where they would otherwise push the page down. It ships
-      open, and docs.js closes it on narrow screens; on a wide screen the summary is hidden and the list always shows. -#}
-  <details class="docs-nav" open>
-    <summary class="btn docs-nav__toggle">Contents</summary>
-    <nav class="docs-nav__body" aria-label="Manual contents">
-      {% for section in sections %}
-      <div class="docs-nav__section">
-        {% if section.title %}<h2 class="section-label">{{ section.title }}</h2>{% endif %}
-        <ul class="docs-nav__list">
-          {% for link in section.links %}
-          <li><a class="docs-nav__link" href="/docs/{{ link.slug }}"
-                 {%- if link.slug == current_slug %} aria-current="page"{% endif %}>{{ link.title }}</a></li>
-          {% endfor %}
-        </ul>
-      </div>
-      {% endfor %}
-    </nav>
-  </details>
+{#- On a phone the tree and the page take turns: /docs/ shows the tree as the index, and every page shows only
+    its body, with the browser's back button as the way to the tree. -#}
+<div class="docs{% if is_index %} docs--index{% endif %}">
+  <nav class="docs-nav" aria-label="Manual contents">
+    {% for section in sections %}
+    <div class="docs-nav__section">
+      {% if section.title %}<h2 class="section-label">{{ section.title }}</h2>{% endif %}
+      <ul class="docs-nav__list">
+        {% for link in section.links %}
+        <li><a class="docs-nav__link" href="/docs/{{ link.slug }}"
+               {%- if link.slug == current_slug %} aria-current="page"{% endif %}>{{ link.title }}</a></li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endfor %}
+  </nav>
 
   <main class="docs-page panel">
     {{ content_html | safe }}

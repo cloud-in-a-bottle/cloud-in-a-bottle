@@ -219,6 +219,13 @@ def test_active_sidebar_link_marked(client_with_docs: TestClient[Litestar]) -> N
     assert 'href="/docs/routing" aria-current' not in body
 
 
+def test_landing_page_is_marked_as_the_index(client_with_docs: TestClient[Litestar]) -> None:
+    """A phone shows /docs/ as the contents alone, so only the landing page carries the index class; the same
+    introduction reached by its own slug is an ordinary page."""
+    assert 'class="docs docs--index"' in client_with_docs.get("/docs/").text
+    assert 'class="docs"' in client_with_docs.get("/docs/introduction").text
+
+
 def test_page_carries_space_icon_nav(client_with_docs: TestClient[Litestar]) -> None:
     """The docs page must render the shared compute-space icon nav, and the title
     must link home, so the manual reads as an in-space page rather than a

@@ -1,13 +1,4 @@
-// The manual page: keep the contents open on wide screens, and upgrade the copy controls.
-
-// The contents ship open, so they are there without this script. On a phone they would push the page
-// down, so start them folded there.
-var contents = document.querySelector('.docs-nav');
-if (contents && window.matchMedia('(max-width: 640px)').matches) {
-  contents.open = false;
-}
-
-// Every copy control is a plain link to the markdown it copies; this upgrades them in place.
+// The manual page: every copy control is a plain link to the markdown it copies; this upgrades them in place.
 // Without a clipboard API (insecure context, old browser) they stay plain links.
 if (navigator.clipboard) {
   document.addEventListener('click', function (event) {

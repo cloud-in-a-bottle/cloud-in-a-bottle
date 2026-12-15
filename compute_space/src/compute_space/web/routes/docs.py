@@ -471,7 +471,7 @@ def docs_index() -> Template:
     Raises a 503 with an actionable message if the markdown source
     directory is missing.
     """
-    return _render_doc(_DEFAULT_INDEX)
+    return _render_doc(_DEFAULT_INDEX, is_index=True)
 
 
 @get(_ALL_MARKDOWN_PATH, sync_to_thread=False, raises=[ServiceUnavailableException])
@@ -530,8 +530,9 @@ def _raw_doc(slug: str) -> Response[str]:
     return Response(content=path.read_text(encoding="utf-8"), media_type=MediaType.TEXT)
 
 
-def _render_doc(slug: str) -> Template:
-    """Render one documentation page as HTML.
+def _render_doc(slug: str, *, is_index: bool = False) -> Template:
+    """Render one documentation page as HTML. ``is_index`` marks the manual's landing page, which a phone shows as
+    the contents alone.
 
     Raises:
         NotFoundException: If ``slug`` does not identify a markdown page.
@@ -550,6 +551,7 @@ def _render_doc(slug: str) -> Template:
         context={
             "sections": sections,
             "current_slug": slug,
+            "is_index": is_index,
             "content_html": content_html,
             "page_title": page_title,
             "prev_link": prev_l,

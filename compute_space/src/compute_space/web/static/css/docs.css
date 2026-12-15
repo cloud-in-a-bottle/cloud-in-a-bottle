@@ -11,19 +11,6 @@
 
 /* ── Contents ──────────────────────────────────────────────────────── */
 
-/* The phone toggle is a .btn; this only drops the disclosure marker the browser adds to a summary. */
-.docs-nav__toggle {
-  list-style: none;
-}
-
-.docs-nav__toggle::-webkit-details-marker {
-  display: none;
-}
-
-.docs-nav[open] .docs-nav__toggle {
-  margin-bottom: var(--space-4);
-}
-
 .docs-nav__section {
   margin-bottom: var(--space-5);
 }
@@ -109,11 +96,13 @@
   max-width: 100%;
 }
 
-/* Inline code: a tint and no box, so a sentence with several reads as a sentence. */
+/* Inline code: a tint and no box, so a sentence with several reads as a sentence. A long path or URL may break
+   anywhere rather than push past the panel on a phone. */
 .docs-page code {
   padding: 1px var(--space-1);
   background: var(--bg-secondary);
   font-size: var(--text-body-sm);
+  overflow-wrap: anywhere;
 }
 
 /* Code blocks. Pygments wraps highlighted ones in .codehilite; unknown languages come as a bare pre. */
@@ -220,13 +209,9 @@ h1:hover .copy-md,
   border-top: var(--border-w) solid var(--fg-border);
 }
 
-/* ── Wide screens: the contents always show, so the toggle goes away ── */
+/* ── Wide screens: the contents beside the page ─────────────────────── */
 
 @media (min-width: 641px) {
-  .docs-nav__toggle {
-    display: none;
-  }
-
   /* Start the list level with the page's title, inside the panel's padding, rather than with the panel's edge. */
   .docs-nav {
     padding-top: calc(var(--space-6) + var(--space-1));
@@ -251,9 +236,29 @@ h1:hover .copy-md,
   }
 }
 
+/* ── Phones: the index is a page of its own ────────────────────────── */
+
 @media (max-width: 640px) {
+  /* minmax(0, ...) so a long code line scrolls inside its block instead of widening the page. */
   .docs {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* /docs/ is the index: the tree alone. Every other page is its body alone, and the browser's back
+     button leads to the tree. */
+  .docs-nav,
+  .docs--index .docs-page {
+    display: none;
+  }
+
+  .docs--index .docs-nav {
+    display: block;
+  }
+
+  /* The index shows no page, so none of its entries is the current one. */
+  .docs--index .docs-nav__link[aria-current="page"] {
+    color: var(--fg-secondary);
+    font-weight: var(--weight-regular);
   }
 
   /* Touch targets: a line of contents per row, with room around each. */
