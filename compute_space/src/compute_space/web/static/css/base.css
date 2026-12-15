@@ -297,8 +297,8 @@ label {
 
 .log-output {
   font-family: var(--font-mono);
-  background: var(--fg-primary);
-  color: var(--fg-inverted);
+  background: var(--bg-console);
+  color: var(--fg-console);
   padding: var(--space-4);
   font-size: var(--text-body-sm);
   overflow: auto;

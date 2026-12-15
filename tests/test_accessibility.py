@@ -15,6 +15,9 @@ from playwright.sync_api import Page
 from playwright.sync_api import Route
 from playwright.sync_api import expect
 
+from compute_space.core.theme import Style
+from compute_space.core.theme import Theme
+from compute_space.core.theme import write_theme
 from compute_space.tests.local_stack import LocalStack
 from compute_space.tests.local_stack import complete_setup
 from compute_space.tests.local_stack import make_local_stack_config
@@ -144,7 +147,12 @@ def _seed_service_provider(stack: LocalStack) -> None:
         )
 
 
-def test_owner_ui_has_no_automatically_detectable_wcag_2_2_aa_violations(page: Page, stack: LocalStack) -> None:
+@pytest.mark.parametrize("style", list(Style))
+def test_owner_ui_has_no_automatically_detectable_wcag_2_2_aa_violations(
+    page: Page, stack: LocalStack, style: Style
+) -> None:
+    with closing(sqlite3.connect(stack.config.db_path)) as db:
+        write_theme(db, Theme(style=style))
     axe = Axe()
     failures = []
 
@@ -161,7 +169,7 @@ def test_owner_ui_has_no_automatically_detectable_wcag_2_2_aa_violations(page: P
     for path in AUTHENTICATED_PAGES:
         failures.extend(_scan_page(page, axe, stack.router_url, path))
 
-    assert not failures, "Automatically detectable WCAG 2.2 AA violations:\n" + "\n".join(failures)
+    assert not failures, f"Automatically detectable WCAG 2.2 AA violations ({style} style):\n" + "\n".join(failures)
 
 
 @pytest.fixture
