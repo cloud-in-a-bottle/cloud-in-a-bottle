@@ -284,7 +284,9 @@ function clearCacheAndReload() {
             // The server holds the socket open past end-of-log, so a close is a real
             // drop — reconnect (which re-primes to replay the tail).
             logPrimed = false;
-            setTimeout(startLogStream, 2000);
+            setTimeout(function() {
+                if (ws === currentWs && activity.isActive()) startLogStream();
+            }, 2000);
         };
         ws.onerror = function() { ws.close(); };
     }
@@ -382,9 +384,18 @@ function clearCacheAndReload() {
 
     // Stream regardless of status: a stopped/errored app still has a build log to replay.
     startLogStream();
+    activity.onActiveChange(function(isActive) {
+        if (isActive) {
+            resetLogStream();
+        } else {
+            var ws = currentWs;
+            currentWs = null;  // so its onclose doesn't reconnect
+            if (ws) ws.close();
+        }
+    });
 
     pollStatus();
-    setInterval(pollStatus, 1000);
+    activity.repeatWhenActive(pollStatus, 1000);
 })();
 
 // Grey out Save until the git upstream input actually differs from what's saved.

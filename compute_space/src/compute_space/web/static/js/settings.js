@@ -963,4 +963,4 @@ if (settingsData.archive_backend.backend === 's3') loadArchiveBackend();
 loadRemote();
 checkForUpdates();
 updateSshStatus();
-setInterval(updateSshStatus, 5000);
+activity.repeatWhenActive(updateSshStatus, 5000);

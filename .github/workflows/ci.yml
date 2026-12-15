@@ -63,6 +63,7 @@ jobs:
         run: >-
           pixi run -e dev pytest -n auto --dist loadfile
           tests/test_accessibility.py
+          tests/test_activity_browser.py
           tests/test_app_definition_export_browser.py
           tests/test_app_definition_load_browser.py
           tests/test_setup_readiness.py

@@ -134,7 +134,12 @@ def _submit(page: Page, *, javascript: bool = True) -> None:
         page.clock.install(time=CLOCK_START - timedelta(days=1))
         page.clock.pause_at(CLOCK_START)
     page.goto(f"{ORIGIN}/setup")
-    page.get_by_role("button", name="Complete setup").click()
+    if javascript:
+        # "Starting…" is in the HTML, so the checks below can pass before the first health poll reaches the test.
+        with page.expect_request(f"{ORIGIN}/health"):
+            page.get_by_role("button", name="Complete setup").click()
+    else:
+        page.get_by_role("button", name="Complete setup").click()
     expect(page.get_by_role("heading", name="Setup complete", exact=True)).to_be_visible()
     expect(page.locator("p#setup-status")).to_have_attribute("role", "status")
     expect(page.get_by_role("status")).to_have_text(STARTING)

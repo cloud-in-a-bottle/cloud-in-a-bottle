@@ -61,7 +61,7 @@ function renderDomains(domains) {
     ]);
   }));
   // A cert acquisition (DNS-01) runs in the background; poll until it settles.
-  if (anyAcquiring) setTimeout(loadDomains, 4000);
+  if (anyAcquiring) activity.doLaterWhenActive(loadDomains, 4000);
 }
 
 function makePrimaryDomain(name) {
