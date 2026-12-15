@@ -67,7 +67,7 @@ No restart is needed; the next login reads the new hash. Existing sessions and A
 
 ## Updating by hand
 
-The update button on the dashboard's settings page is the normal path: it checks the configured git remote, pulls, runs any host-level migrations, syncs dependencies, and restarts. A progress page streams it, and a stand-in server holds ports 80 and 443 during the restart.
+The update button on the dashboard's settings page is the normal path: it checks the configured git remote, pulls, runs any host-level migrations, syncs dependencies, and restarts. A progress page streams it, and a stand-in server holds ports 80 and 443 during the restart. When installed system updates (a new kernel, say) are waiting on a reboot, the update reboots the whole host instead of restarting; the progress page waits through it.
 
 If the dashboard is unreachable, the same thing over SSH:
 

@@ -5,7 +5,9 @@ compute_space starts the apply, so it inherits openhost.service's cgroup and
 cgroup is what makes stopping the service possible at all.
 
 ExecStopPost is the failsafe: however the walk ends, systemd still starts openhost,
-so no exit path can leave the instance stopped.
+so no exit path can leave the instance stopped. A walk that ends by rebooting is
+the exception: systemd refuses that start during the shutdown, and openhost starts
+on boot instead.
 """
 
 from __future__ import annotations
