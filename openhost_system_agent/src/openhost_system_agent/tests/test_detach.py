@@ -62,8 +62,9 @@ def progress_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 class _Repo:
     """Read-only stand-in for the parts of gitpython the walk touches."""
 
-    def __init__(self, order: list[str] | None = None, dirty: bool = False) -> None:
+    def __init__(self, git_dir: Path, order: list[str] | None = None, dirty: bool = False) -> None:
         self.git = self
+        self.git_dir = str(git_dir)
         self._order = order if order is not None else []
         self._dirty = dirty
 
@@ -218,7 +219,7 @@ def test_walk_order_preflight_then_stop_then_tree(monkeypatch: pytest.MonkeyPatc
     order: list[str] = []
     monkeypatch.setattr(update_mod, "launch_updater", _noting(order, "launch_updater", True))
     monkeypatch.setattr(update_mod, "stop_openhost", lambda: order.append("stop_openhost"))
-    monkeypatch.setattr(update_mod, "_repo", lambda: _Repo(order))
+    monkeypatch.setattr(update_mod, "_repo", lambda: _Repo(progress_dir, order))
     monkeypatch.setattr(update_mod, "_get_sorted_tags", lambda _r: ["v1"])
     monkeypatch.setattr(update_mod, "_next_step", lambda _r: "v1")
     monkeypatch.setattr(update_mod, "_resolve_ref_sha", lambda _r, ref: ref)
@@ -234,7 +235,7 @@ def test_walk_order_preflight_then_stop_then_tree(monkeypatch: pytest.MonkeyPatc
 
 
 def test_dirty_tree_never_takes_the_service_down(monkeypatch: pytest.MonkeyPatch, progress_dir: Path) -> None:
-    monkeypatch.setattr(update_mod, "_repo", lambda: _Repo(dirty=True))
+    monkeypatch.setattr(update_mod, "_repo", lambda: _Repo(progress_dir, dirty=True))
     monkeypatch.setattr(update_mod, "launch_updater", lambda: pytest.fail("no downtime is needed to fail this"))
     monkeypatch.setattr(update_mod, "stop_openhost", lambda: pytest.fail("must not stop the service"))
 
@@ -256,7 +257,7 @@ def test_failed_stop_cleans_up_the_updater(monkeypatch: pytest.MonkeyPatch, prog
     monkeypatch.setattr(update_mod, "launch_updater", _noting(events, "launch", True))
     monkeypatch.setattr(update_mod, "stop_openhost", _stop)
     monkeypatch.setattr(update_mod, "stop_updater", lambda: events.append("stop_updater"))
-    monkeypatch.setattr(update_mod, "_repo", lambda: _Repo())
+    monkeypatch.setattr(update_mod, "_repo", lambda: _Repo(progress_dir))
     monkeypatch.setattr(update_mod, "_get_sorted_tags", lambda _r: ["v1"])
     monkeypatch.setattr(update_mod, "_next_step", lambda _r: "v1")
 
@@ -270,7 +271,7 @@ def test_failed_stop_cleans_up_the_updater(monkeypatch: pytest.MonkeyPatch, prog
 def test_successful_stop_leaves_the_updater_serving(monkeypatch: pytest.MonkeyPatch, progress_dir: Path) -> None:
     # The mirror case: once the service IS down the updater must keep serving until
     # the new compute_space takes the ports back, even if the walk then fails.
-    repo = _Repo()
+    repo = _Repo(progress_dir)
     monkeypatch.setattr(repo, "checkout", lambda *_a: (_ for _ in ()).throw(RuntimeError("git exploded")))
     monkeypatch.setattr(update_mod, "launch_updater", lambda: True)
     monkeypatch.setattr(update_mod, "stop_openhost", lambda: None)
