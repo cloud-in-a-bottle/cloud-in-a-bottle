@@ -51,7 +51,8 @@
   become_user: root
   command: /usr/local/bin/openhost_system_agent update start-migration-log
   register: _migration_log_start
-  changed_when: (_migration_log_start.stdout | from_json).created
+  # Only parse stdout on success, so a failure shows the command's own error rather than a template error.
+  changed_when: _migration_log_start.rc == 0 and (_migration_log_start.stdout | from_json).created
 
 # The reclaim script the unit's ExecStartPre invokes (see tasks/reclaim_pixi.yml,
 # imported earlier) is installed there — up front, before the host-user git/pixi
