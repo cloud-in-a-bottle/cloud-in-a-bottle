@@ -4,17 +4,17 @@ version = "0.3.6"
 description = "Cloud in a Bottle – run open-source apps on your own compute"
 requires-python = ">=3.12"
 dependencies = [
-    "PyJWT[crypto]",
+    "PyJWT[crypto]>=2.15.0",
     "acme>=5.4.0",
     "argon2-cffi",
     "attrs",
     "bcrypt>=4.1",
     "boto3",
     "cattrs",
-    "cryptography",
+    "cryptography>=50.0.0",
     "cappa",
     "diskimage-builder",
-    "GitPython",
+    "GitPython>=3.2.1",
     "httpx",
     "hypercorn",
     "jinja2",
@@ -70,6 +70,8 @@ filterwarnings = [
     # Litestar 2.23+ deprecates name-inferred DI in favour of `NamedDependency[...]`
     # Collapse repeated ones to not clog output
     "once:.*Inferred dependency field:litestar.exceptions.LitestarDeprecationWarning",
+    # cryptography 51 deprecates DSA, and acme < 5.12 still names dsa.DSAPrivateKey at import. Drop once acme >= 5.12.
+    "once:DSA is deprecated:cryptography.utils.CryptographyDeprecationWarning",
 ]
 markers = [
     "requires_containers: needs --run-containers flag and a working rootless podman setup",
@@ -125,7 +127,7 @@ exclude-newer = "7 days"
 
 [tool.pixi.dependencies]
 python = "3.12.*"
-caddy = "*"
+caddy = ">=2.11.9"
 litestar = ">=2.23.0,<3"
 # Verifies the signatures of apps' prebuilt images (core/prebuilt_image.py). Our images are signed with cosign 3's
 # bundle format, which cosign 2 can't read.
@@ -140,12 +142,16 @@ cosign = "~=3.1"
 # CoreDNS installed through Github, as conda-forge does not support ARM
 [tool.pixi.target.linux-64.dependencies]
 podman = "~=5.8"
-crun = "*"
+# Held below 1.31: conda-forge crun has no systemd support, and from 1.31 it refuses to run a rootless container
+# with limits it cannot put in a cgroup (older versions ran it with the limits silently dropped).
+crun = ">=1.30.1,<1.31"
 
 # aarch64 gets podman + crun from conda-forge.
 [tool.pixi.target.linux-aarch64.dependencies]
 podman = "~=5.8"
-crun = "*"
+# Held below 1.31: conda-forge crun has no systemd support, and from 1.31 it refuses to run a rootless container
+# with limits it cannot put in a cgroup (older versions ran it with the limits silently dropped).
+crun = ">=1.30.1,<1.31"
 
 # system-requirements only apply on the matching platform; on osx-arm64
 # they're ignored.  Linux runtime needs kernel >= 6.8 (idmapped mounts +
