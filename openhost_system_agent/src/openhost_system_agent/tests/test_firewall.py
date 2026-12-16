@@ -4,9 +4,12 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+import cappa
 import pytest
 
+import openhost_system_agent.cli as cli
 import openhost_system_agent.firewall as firewall
+from openhost_system_agent.protocol import FirewallPorts
 
 
 @pytest.fixture
@@ -107,3 +110,11 @@ def test_a_failed_load_is_reported(fake_host: list[list[str]], monkeypatch: pyte
     )
     with pytest.raises(RuntimeError, match="syntax error"):
         firewall.set_allowed_ports([8080])
+
+
+@pytest.mark.parametrize(("argv", "ports"), [([], []), (["8080", "51823"], [8080, 51823])])
+def test_cli_set_ports(monkeypatch: pytest.MonkeyPatch, argv: list[str], ports: list[int]) -> None:
+    calls: list[list[int]] = []
+    monkeypatch.setattr(cli, "set_allowed_ports", lambda p: calls.append(p) or FirewallPorts(ports=p))
+    cappa.invoke(cli.SystemAgent, argv=["firewall", "set-ports", *argv])
+    assert calls == [ports]

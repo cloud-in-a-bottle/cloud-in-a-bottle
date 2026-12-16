@@ -147,10 +147,10 @@ class FirewallCmd:
     @cappa.command(name="set-ports", help="Replace the app ports let through the firewall.")
     def set_ports(
         self,
-        ports: Annotated[list[int], cappa.Arg(help="Ports apps publish (TCP and UDP)", num_args=-1)],
+        ports: Annotated[list[int] | None, cappa.Arg(help="Ports apps publish (TCP and UDP)", num_args=-1)] = None,
     ) -> None:
         try:
-            _output(set_allowed_ports(ports))
+            _output(set_allowed_ports(ports or []))
         except Exception as e:
             _error(str(e))
 
