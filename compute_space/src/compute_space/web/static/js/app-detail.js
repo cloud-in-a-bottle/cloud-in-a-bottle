@@ -263,7 +263,9 @@ function clearCacheAndReload() {
     // Tracked so a reset can tell the old socket's onclose not to reconnect.
     var currentWs = null;
 
+    // Only while someone is on the page; becoming active starts it via resetLogStream.
     function startLogStream() {
+        if (!activity.isActive()) return;
         var proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         var ws = new WebSocket(proto + '//' + window.location.host + config.appLogsStreamUrl);
         currentWs = ws;
@@ -285,7 +287,7 @@ function clearCacheAndReload() {
             // drop — reconnect (which re-primes to replay the tail).
             logPrimed = false;
             setTimeout(function() {
-                if (ws === currentWs && activity.isActive()) startLogStream();
+                if (ws === currentWs) startLogStream();
             }, 2000);
         };
         ws.onerror = function() { ws.close(); };

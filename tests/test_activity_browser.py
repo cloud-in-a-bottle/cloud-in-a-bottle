@@ -138,3 +138,56 @@ def test_polling_and_log_stream_resume_on_input(page: Page, stack: LocalStack) -
     page.wait_for_timeout(300)
     status_polls = [u for u in urls[before:] if u.endswith("/api/app_status/notesapp0001")]
     assert len(status_polls) >= 3
+
+
+def test_page_opened_in_background_opens_log_stream_only_once_shown(page: Page, stack: LocalStack) -> None:
+    page.add_init_script("window.__visibility = 'hidden'")
+    page.goto(f"{stack.router_url}/app_detail/notes")
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(300)
+    assert page.evaluate(SOCKET_STATES) == []
+
+    page.evaluate("window.__setVisibility('visible')")
+    page.wait_for_function(f"document.getElementById('app-logs').textContent.includes('{LOG_LINE}')")
+    assert page.evaluate(SOCKET_STATES) == ["open"]
+
+
+def test_status_landing_after_going_inactive_opens_no_log_stream(page: Page, stack: LocalStack) -> None:
+    page.unroute("**/api/app_status/notesapp0001")
+    page.route(
+        "**/api/app_status/notesapp0001",
+        lambda route: route.fulfill(json={"status": "running", "container_id": "first"}),
+    )
+    page.goto(f"{stack.router_url}/app_detail/notes")
+    page.wait_for_function(f"document.getElementById('app-logs').textContent.includes('{LOG_LINE}')")
+
+    # Hold the next poll, go inactive while it's in flight, then answer it with a new container.
+    held: list[Route] = []
+    page.unroute("**/api/app_status/notesapp0001")
+    page.route("**/api/app_status/notesapp0001", lambda route: held.append(route))
+    page.clock.run_for(1_000)
+    while not held:
+        page.wait_for_timeout(50)
+    page.evaluate("window.__setVisibility('hidden')")
+    held[0].fulfill(json={"status": "running", "container_id": "second"})
+    page.wait_for_timeout(300)
+
+    assert "open" not in page.evaluate(SOCKET_STATES)
+
+
+def test_log_scrolling_itself_does_not_keep_page_active(page: Page, stack: LocalStack) -> None:
+    sockets = []
+    page.route_web_socket("**/app_logs_stream/notesapp0001", lambda ws: (sockets.append(ws), ws.send(LOG_LINE)))
+    page.goto(f"{stack.router_url}/app_detail/notes")
+    page.wait_for_function(f"document.getElementById('app-logs').textContent.includes('{LOG_LINE}')")
+
+    # Lines arriving shortly before the idle timeout scroll the log, but nobody touched the page.
+    page.clock.fast_forward(4 * 60 * 1000)
+    for i in range(200):
+        sockets[0].send(f"more output {i}")
+    page.wait_for_function("document.getElementById('app-logs').textContent.includes('more output 199')")
+    page.wait_for_function("(el => el.scrollTop > 0)(document.getElementById('app-logs'))")
+    page.wait_for_timeout(300)
+
+    page.clock.fast_forward(PAST_IDLE_MS - 4 * 60 * 1000)
+    page.wait_for_function(f"{SOCKET_STATES}.join() === 'closed'")

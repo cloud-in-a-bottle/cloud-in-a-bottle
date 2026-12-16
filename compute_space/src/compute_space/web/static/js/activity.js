@@ -23,7 +23,9 @@
     if (!active) update();
   }
 
-  ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'scroll'].forEach(function (ev) {
+  // Not 'scroll': log views scroll themselves as lines arrive, which would keep a watched log active forever.
+  // A person scrolling shows up as wheel, keydown, pointer or touch input anyway.
+  ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'].forEach(function (ev) {
     window.addEventListener(ev, onInput, {capture: true, passive: true});
   });
   document.addEventListener('visibilitychange', function () {
