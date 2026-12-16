@@ -1,7 +1,8 @@
 """Keep the host firewall's allowed ports (see openhost_system_agent.firewall) in line with what apps publish.
 
-Allowed: every ``[[ports]]`` host port, plus the router's own port when it listens beyond loopback (the VM appliance
-serves the dashboard on :8080). A no-op where the firewall isn't installed, eg dev machines and CI.
+Allowed: every ``[[ports]]`` port (the host port, or for a ``network_host`` app, which isn't published but binds the
+port itself, the container port), plus the router's own port when it listens beyond loopback (the VM appliance serves
+the dashboard on :8080). A no-op where the firewall isn't installed, eg dev machines and CI.
 """
 
 from __future__ import annotations
@@ -10,6 +11,7 @@ import ipaddress
 import os
 import sqlite3
 import threading
+import tomllib
 
 from compute_space.config import Config
 from compute_space.core.logging import logger
@@ -30,11 +32,20 @@ def _is_loopback(host: str) -> bool:
         return False
 
 
+def _network_host(manifest_raw: str | None) -> bool:
+    try:
+        manifest = tomllib.loads(manifest_raw or "")
+    except tomllib.TOMLDecodeError:
+        return False
+    return bool(manifest.get("runtime", {}).get("container", {}).get("network_host", False))
+
+
 def allowed_ports(db: sqlite3.Connection, config: Config) -> list[int]:
     rows = db.execute(
-        "SELECT m.host_port FROM app_port_mappings m JOIN apps a ON a.app_id = m.app_id WHERE m.host_port > 0"
+        "SELECT a.manifest_raw, m.host_port, m.container_port FROM app_port_mappings m JOIN apps a ON a.app_id = m.app_id"
     ).fetchall()
-    ports = {row[0] for row in rows}
+    ports = {container_port if _network_host(raw) else host_port for raw, host_port, container_port in rows}
+    ports.discard(0)
     if not _is_loopback(config.host):
         ports.add(config.port)
     return sorted(ports)
@@ -45,8 +56,8 @@ def sync_host_firewall(db: sqlite3.Connection, config: Config) -> None:
     global _synced
     if not os.path.exists(RULESET_PATH):
         return
-    ports = allowed_ports(db, config)
     with _lock:
+        ports = allowed_ports(db, config)
         if ports == _synced:
             return
         try:
