@@ -10,6 +10,8 @@ import pytest
 from compute_space.core import host_firewall
 from compute_space.core.system_agent.client import SystemAgentError
 
+_MANIFEST = '[app]\nname = "x"\nversion = "1"\n[runtime.container]\nimage = "Dockerfile"\nport = 8080\n'
+
 
 @pytest.fixture
 def db() -> sqlite3.Connection:
@@ -19,9 +21,9 @@ def db() -> sqlite3.Connection:
     conn.executemany(
         "INSERT INTO apps VALUES (?, ?)",
         [
-            ("wg", "[runtime.container]\nport = 8080\n"),
+            ("wg", _MANIFEST),
             ("other", None),
-            ("vpn", "[runtime.container]\nnetwork_host = true\n"),
+            ("vpn", _MANIFEST + "network_host = true\n"),
         ],
     )
     conn.executemany(

@@ -11,10 +11,10 @@ import ipaddress
 import os
 import sqlite3
 import threading
-import tomllib
 
 from compute_space.config import Config
 from compute_space.core.logging import logger
+from compute_space.core.manifest import parse_manifest_from_string
 from compute_space.core.system_agent.client import SystemAgentError
 from compute_space.core.system_agent.client import system_agent_set_firewall_ports_sync
 from openhost_system_agent.firewall import RULESET_PATH
@@ -34,10 +34,9 @@ def _is_loopback(host: str) -> bool:
 
 def _network_host(manifest_raw: str | None) -> bool:
     try:
-        manifest = tomllib.loads(manifest_raw or "")
-    except tomllib.TOMLDecodeError:
+        return parse_manifest_from_string(manifest_raw or "").network_host
+    except ValueError:
         return False
-    return bool(manifest.get("runtime", {}).get("container", {}).get("network_host", False))
 
 
 def allowed_ports(db: sqlite3.Connection, config: Config) -> list[int]:
@@ -52,7 +51,8 @@ def allowed_ports(db: sqlite3.Connection, config: Config) -> list[int]:
 
 
 def sync_host_firewall(db: sqlite3.Connection, config: Config) -> None:
-    """Best-effort: a failure is logged, and leaves the affected ports closed rather than the app down."""
+    """Best-effort: a failure is logged and retried on the next sync, and never takes an app down. Until then a new
+    port stays closed, and a removed app's port stays open."""
     global _synced
     if not os.path.exists(RULESET_PATH):
         return
