@@ -13,7 +13,7 @@ runs:
     - name: Set up Pixi
       id: setup
       continue-on-error: true
-      uses: prefix-dev/setup-pixi@ad1da6449d9e506fd127fd67ab2d054a769f6a94 # v0.11.2
+      uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
       with:
         pixi-version: ${{ inputs.pixi-version }}
         environments: ${{ inputs.environments }}
@@ -26,7 +26,7 @@ runs:
         sleep 30
     - name: Retry Pixi setup
       if: steps.setup.outcome == 'failure'
-      uses: prefix-dev/setup-pixi@ad1da6449d9e506fd127fd67ab2d054a769f6a94 # v0.11.2
+      uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
       with:
         pixi-version: ${{ inputs.pixi-version }}
         environments: ${{ inputs.environments }}
