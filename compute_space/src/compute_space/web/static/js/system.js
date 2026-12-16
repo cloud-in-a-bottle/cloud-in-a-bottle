@@ -414,4 +414,4 @@ else updateStorageStatus();
 updateResourceUsage();
 
 fetchLogs();
-setInterval(fetchLogs, 3000);
+activity.repeatWhenActive(fetchLogs, 3000);

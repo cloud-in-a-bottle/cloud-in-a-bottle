@@ -212,8 +212,8 @@ function renderPortMappings(mappings) {
   }
 
   // Poll every 15s to catch status changes while user reviews
-  if (portPollInterval) clearInterval(portPollInterval);
-  portPollInterval = setInterval(() => recheckAllPorts(), 15000);
+  if (portPollInterval) portPollInterval.stop();
+  portPollInterval = activity.repeatWhenActive(() => recheckAllPorts(), 15000);
 }
 
 function onPortInput(el) {
@@ -290,7 +290,7 @@ async function deployApp() {
     return;
   }
 
-  if (portPollInterval) clearInterval(portPollInterval);
+  if (portPollInterval) portPollInterval.stop();
 
   hide('confirm-section');
   show('installing-status');
@@ -347,7 +347,7 @@ async function deployApp() {
 }
 
 function cancelDeploy() {
-  if (portPollInterval) clearInterval(portPollInterval);
+  if (portPollInterval) portPollInterval.stop();
   clearError();
   cloneDir = null;
   repoUrl = null;

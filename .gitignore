@@ -42,3 +42,6 @@ specs/
 
 # Beads (local only — not shared via git)
 .beads/
+
+# Playwright test output
+test-results/
