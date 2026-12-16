@@ -70,10 +70,7 @@ def test_install_writes_and_loads_the_ruleset(fake_host: list[list[str]]) -> Non
     assert f"ExecStart=/usr/sbin/nft -f {firewall.RULESET_PATH}\n" in unit
     assert f"ExecStart=/usr/sbin/nft -f {firewall.PORTS_PATH}\n" in unit
     assert ["systemctl", "enable", firewall.UNIT_NAME] in fake_host
-    assert fake_host[-2:] == [
-        ["/usr/sbin/nft", "-f", firewall.RULESET_PATH],
-        ["/usr/sbin/nft", "-f", firewall.PORTS_PATH],
-    ]
+    assert fake_host[-1] == ["systemctl", "restart", firewall.UNIT_NAME]
 
 
 def test_reinstall_keeps_the_allowed_ports(fake_host: list[list[str]]) -> None:

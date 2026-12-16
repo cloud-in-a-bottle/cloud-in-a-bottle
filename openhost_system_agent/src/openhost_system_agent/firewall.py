@@ -154,8 +154,9 @@ def install_firewall() -> None:
     write_file(UNIT_PATH, unit_content(nft), mode=0o644)
     subprocess.run(["systemctl", "daemon-reload"], check=True)
     subprocess.run(["systemctl", "enable", UNIT_NAME], check=True, capture_output=True)
-    _load(RULESET_PATH)
-    _load(PORTS_PATH)
+    result = subprocess.run(["systemctl", "restart", UNIT_NAME], capture_output=True, text=True)
+    if result.returncode != 0:
+        raise RuntimeError(f"starting {UNIT_NAME} failed: {result.stderr.strip()} (see journalctl -u {UNIT_NAME})")
 
 
 def set_allowed_ports(ports: list[int]) -> FirewallPorts:
