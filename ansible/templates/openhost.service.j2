@@ -1,9 +1,9 @@
 [Unit]
 Description=Cloud in a Bottle Compute Space
 # The user-session bus from ``user@{{ host_uid }}.service`` must be up
-# before we start, otherwise rootless podman's systemd cgroup manager
-# can't talk to it and builds fail with "Interactive authentication
-# required". Lingering (set in ansible/tasks/containers.yml) ensures that
+# before we start: rootless podman talks to it to get a cgroup it can
+# manage (see the XDG_RUNTIME_DIR/DBUS_SESSION_BUS_ADDRESS comment below).
+# Lingering (set in ansible/tasks/containers.yml) ensures that
 # unit exists; this After= makes sure systemd orders us after it's
 # actually running. ``host_uid`` is resolved dynamically by ansible
 # from the host user's actual UID, since the user is created without
@@ -25,13 +25,16 @@ User=host
 WorkingDirectory=/home/host/openhost
 Environment=PATH=/home/host/.pixi/bin:/home/host/openhost/.pixi/envs/default/bin:/usr/local/bin:/usr/bin:/bin
 Environment=OPENHOST_ROUTER_CONFIG=/home/host/.openhost/local_compute_space/config.toml
-# Rootless podman needs to reach the host user's systemd manager +
-# session DBus so it can create transient scope units for each
-# container's cgroup. Without these, podman falls back to cgroupfs
-# but runc still contacts systemd directly and fails with
-# "Interactive authentication required" when creating the scope.
-# Both paths must be set; the bus address alone isn't enough (the
-# runtime-dir search path anchors on XDG_RUNTIME_DIR too).
+# Rootless podman uses the cgroupfs cgroup manager (pinned in the host
+# user's ~/.config/containers/containers.conf, see
+# ansible/tasks/containers.yml). This service's own cgroup belongs to
+# root, so on start podman asks the host user's systemd manager, over
+# the session DBus, for a transient podman-<pid>.scope it owns, and
+# creates the containers' cgroups (with their --memory/--cpus limits)
+# under it. Without the bus, podman stays in a cgroup it can't write
+# and containers with limits fail to start (crun >= 1.31). Both paths
+# must be set; the bus address alone isn't enough (the runtime-dir
+# search path anchors on XDG_RUNTIME_DIR too).
 Environment=XDG_RUNTIME_DIR=/run/user/{{ host_uid }}
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{{ host_uid }}/bus
 # Failsafe: reclaim ownership of the pixi trees before the host-user ExecStart

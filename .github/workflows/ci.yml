@@ -114,9 +114,18 @@ jobs:
           sudo apt-get install -y uidmap passt
       - name: Allow unprivileged user namespaces
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # Same containers.conf as servers get from ansible/tasks/containers.yml:
+      # cgroupfs, because conda-forge's podman defaults to the systemd cgroup
+      # manager and conda-forge's crun has no systemd support.  Must come
+      # before anything runs podman.
+      - name: Configure podman like servers
+        run: |
+          mkdir -p ~/.config/containers
+          printf '[containers]\nhost_containers_internal_ip = "10.200.0.1"\n\n[engine]\ncgroup_manager = "cgroupfs"\n' \
+            > ~/.config/containers/containers.conf
       - name: Verify rootless podman works
         run: |
-          pixi run -e dev podman info --format '{{.Host.Security.Rootless}}' | grep -qx true
+          pixi run -e dev podman info --format '{{.Host.Security.Rootless}} {{.Host.CgroupManager}}' | grep -qx 'true cgroupfs'
       # Pasta shares the host's IP with containers, so host-gateway can't reach
       # host services; mirror the prod setup from ansible/tasks/containers.yml —
       # a dummy interface that containers use to reach the router (start.py
@@ -127,8 +136,6 @@ jobs:
           sudo ip link add openhost0 type dummy
           sudo ip addr add 10.200.0.1/32 dev openhost0
           sudo ip link set openhost0 up
-          mkdir -p ~/.config/containers
-          printf '[containers]\nhost_containers_internal_ip = "10.200.0.1"\n' >> ~/.config/containers/containers.conf
       # No --with-deps; see the test job.  One harness test drives a browser.
       - name: Install playwright browsers
         run: pixi run -e dev playwright install chromium
