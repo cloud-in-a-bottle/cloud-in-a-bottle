@@ -464,25 +464,40 @@ h2.section-title {
   }
 }
 
+/* The app's state as a mark: green when it is up, red when it failed, amber while it is on its way somewhere
+   (and pulsing, so a state that is changing looks like it). Grey is stopped. The status text next to it is
+   visually hidden, so the colour is never the only carrier for a screen reader. */
 .status-dot {
   flex: none;
-  width: 5px;
-  height: 5px;
+  width: 7px;
+  height: 7px;
   background: var(--fg-disabled);
 }
 
 [data-status="running"] .status-dot {
-  background: var(--fg-status-positive);
+  background: var(--indicator-positive);
 }
 
 [data-status="error"] .status-dot {
-  background: var(--fg-status-negative);
+  background: var(--indicator-negative);
 }
 
 [data-status="building"] .status-dot,
 [data-status="starting"] .status-dot,
 [data-status="removing"] .status-dot {
-  background: var(--fg-status-warning);
+  background: var(--indicator-warning);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-status="building"] .status-dot,
+  [data-status="starting"] .status-dot,
+  [data-status="removing"] .status-dot {
+    animation: status-dot-pulse 1.5s ease-in-out infinite;
+  }
+}
+
+@keyframes status-dot-pulse {
+  50% { opacity: 0.35; }
 }
 
 /* Status words, still rendered as text on the detail page. */

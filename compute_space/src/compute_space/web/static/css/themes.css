@@ -47,6 +47,10 @@
   --fg-status-warning: #e9c37a;
   --fg-status-info: #9cc8da;
 
+  --indicator-negative: #ff6b63;
+  --indicator-positive: #4ccf5e;
+  --indicator-warning: #f5b728;
+
   --interactive-primary: #2b5a80;
   --interactive-accent: #35602a;
   --interactive-hover: rgb(230 238 246 / 0.06);
