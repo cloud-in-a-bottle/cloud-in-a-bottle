@@ -226,27 +226,23 @@ def test_landing_page_is_marked_as_the_index(client_with_docs: TestClient[Litest
     assert 'class="docs"' in client_with_docs.get("/docs/introduction").text
 
 
-def test_page_carries_space_icon_nav(client_with_docs: TestClient[Litestar]) -> None:
-    """The docs page must render the shared compute-space icon nav, and the title
-    must link home, so the manual reads as an in-space page rather than a
-    standalone site."""
-    resp = client_with_docs.get("/docs/")
-    body = resp.text
-    assert 'class="icon-nav' in body
+def test_page_carries_space_nav_with_docs_current(client_with_docs: TestClient[Litestar]) -> None:
+    """The docs page renders the shared tab strip with Docs as the current page, and the title links home, so
+    the manual reads as an in-space page rather than a standalone site."""
+    body = client_with_docs.get("/docs/manifest_spec").text
+    assert '<nav class="tabs"' in body
     assert 'href="/dashboard"' in body
+    assert 'href="/docs/" aria-current="page"' in body
     assert 'href="/terminal/"' in body
-    assert 'href="/system/"' in body
     assert 'href="/settings"' in body
 
 
 def test_docs_in_space_nav_links_stay_in_same_tab(client_with_docs: TestClient[Litestar]) -> None:
-    """In-space icons must not open a new tab. (The provenance "view source" link
-    deliberately does, so assert on the same-origin icons specifically.)"""
+    """In-space tabs must not open a new tab."""
     resp = client_with_docs.get("/docs/")
-    anchors = re.findall(r'<a[^>]*class="icon-btn"[^>]*>', resp.text)
-    in_space = [a for a in anchors if 'href="/' in a]
-    assert len(in_space) == 3, f"expected the three in-space icons, got {anchors}"
-    assert all('target="_blank"' not in anchor for anchor in in_space)
+    tabs = re.findall(r'<a class="tabs__tab[^"]*"[^>]*>', resp.text)
+    assert len(tabs) == 6, f"expected the six tabs, got {tabs}"
+    assert all('target="_blank"' not in tab for tab in tabs)
 
 
 def test_internal_md_links_rewritten(client_with_docs: TestClient[Litestar]) -> None:

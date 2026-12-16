@@ -1,12 +1,10 @@
 {#- Owner username (if set) takes precedence over the zone subdomain for the
    instance name shown in the title + banner. Computed once and reused below. -#}
 {%- set display_name = owner_name() or zone_name() -%}
-{#- The banner doubles as the way home now that the tab strip is gone, so it is
-   a link everywhere except on the dashboard itself. -#}
+{#- The banner is a second way home, so it is a link everywhere except on the dashboard itself. -#}
 {%- set on_dashboard = request.url.path.rstrip('/') in ('', '/dashboard') -%}
-{# with context: nav_menu (imported below icon_nav) calls app_url(), which reads `request` — the whole chain must carry context #}
-{% from "_components/icon_nav.html" import icon_nav with context %}
-{% from "_components/nav_back.html" import nav_back %}
+{# with context: nav_tabs reads `request` to mark the current page #}
+{% from "_components/nav_tabs.html" import nav_tabs with context %}
 {#- Child templates can use page_theme too: settings.html preselects the current choices from it. -#}
 {%- set page_theme = theme() %}
 <!DOCTYPE html>
@@ -45,7 +43,6 @@
   </div>
   <div class="deco-grass" aria-hidden="true"></div>
 
-  {% if not on_dashboard %}{{ nav_back() }}{% endif %}
   <div class="layout {% block layout_class %}{% endblock %}">
     <h1 class="banner">
       {%- set banner_text %}{% if display_name %}{{ display_name }}'s personal compute space{% else %}Cloud in a Bottle{% endif %}{% endset -%}
@@ -55,10 +52,7 @@
       <a class="banner__text" href="/dashboard" title="Back to the dashboard">{{ banner_text }}</a>
       {% endif %}
     </h1>
-    {#- The catalog vars come from the dashboard route and are undefined (falsy) elsewhere;
-        only the dashboard renders the menu that reads them. -#}
-    {{ icon_nav(on_dashboard=on_dashboard,
-                catalog_app_name=catalog_app_name, catalog_installed=catalog_installed) }}
+    {{ nav_tabs() }}
     {% block content %}{% endblock %}
   </div>
 </body>

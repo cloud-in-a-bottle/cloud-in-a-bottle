@@ -82,8 +82,8 @@ def _template_globals(config: Config, static_dir: Path) -> dict[str, Any]:
         """Absolute URL to an app, on the domain (and access port) the current request arrived
         on.  Falls back to the live primary when the render had no request.
 
-        Reads ``request`` off the Jinja context — present inside the imported macros (app_row,
-        nav_menu) only because they are imported ``{% ... with context %}``."""
+        Reads ``request`` off the Jinja context — present inside an imported macro (app_row)
+        only because it is imported ``{% ... with context %}``."""
         request = context.get("request")
         stashed = request.scope.get(ZONE_SCOPE_KEY) if request is not None else None
         if isinstance(stashed, Domain):
