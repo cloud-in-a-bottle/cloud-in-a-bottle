@@ -27,8 +27,12 @@ Requirements:
   sudo ip addr add 10.200.0.1/32 dev openhost0
   sudo ip link set openhost0 up
   mkdir -p ~/.config/containers
-  printf '[containers]\nhost_containers_internal_ip = "10.200.0.1"\n' >> ~/.config/containers/containers.conf
+  printf '[containers]\nhost_containers_internal_ip = "10.200.0.1"\n\n[engine]\ncgroup_manager = "cgroupfs"\n' >> ~/.config/containers/containers.conf
   ```
+
+  `cgroup_manager = "cgroupfs"` matches Cloud in a Bottle servers, and is required with conda-forge's podman and crun:
+  that podman defaults to the systemd cgroup manager, which conda-forge's crun doesn't support. If your
+  containers.conf already has an `[engine]` table, add the line there instead.
 
   The interface doesn't survive reboots; see `ansible/tasks/containers.yml` in the openhost
   repo for the persistent systemd-networkd version. macOS needs nothing (gvproxy maps
