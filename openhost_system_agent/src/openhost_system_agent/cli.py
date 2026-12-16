@@ -9,6 +9,7 @@ import attrs
 import cappa
 
 from openhost_system_agent.detach import reset_openhost_start_limit
+from openhost_system_agent.firewall import set_allowed_ports
 from openhost_system_agent.migrations.runner import apply_system_migrations
 from openhost_system_agent.reboot import reboot_pending
 from openhost_system_agent.status import get_migration_status
@@ -140,6 +141,20 @@ class SwapCmd:
             _error(str(e))
 
 
+@cappa.command(name="firewall", help="Manage the host firewall.")
+@attrs.define
+class FirewallCmd:
+    @cappa.command(name="set-ports", help="Replace the app ports let through the firewall.")
+    def set_ports(
+        self,
+        ports: Annotated[list[int], cappa.Arg(help="Ports apps publish (TCP and UDP)", num_args=-1)],
+    ) -> None:
+        try:
+            _output(set_allowed_ports(ports))
+        except Exception as e:
+            _error(str(e))
+
+
 @cappa.command(name="service", help="Manage the Cloud in a Bottle system service.")
 @attrs.define
 class ServiceCmd:
@@ -205,7 +220,7 @@ class UpdaterCmd:
 )
 @attrs.define
 class SystemAgent:
-    subcommand: cappa.Subcommands[UpdateCmd | StatusCmd | SwapCmd | ServiceCmd | UpdaterCmd]
+    subcommand: cappa.Subcommands[UpdateCmd | StatusCmd | SwapCmd | FirewallCmd | ServiceCmd | UpdaterCmd]
 
 
 def main() -> None:

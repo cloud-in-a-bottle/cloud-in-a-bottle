@@ -1,0 +1,57 @@
+"""Keep the host firewall's allowed ports (see openhost_system_agent.firewall) in line with what apps publish.
+
+Allowed: every ``[[ports]]`` host port, plus the router's own port when it listens beyond loopback (the VM appliance
+serves the dashboard on :8080). A no-op where the firewall isn't installed, eg dev machines and CI.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import os
+import sqlite3
+import threading
+
+from compute_space.config import Config
+from compute_space.core.logging import logger
+from compute_space.core.system_agent.client import SystemAgentError
+from compute_space.core.system_agent.client import system_agent_set_firewall_ports_sync
+from openhost_system_agent.firewall import RULESET_PATH
+
+_lock = threading.Lock()
+_synced: list[int] | None = None
+
+
+def _is_loopback(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def allowed_ports(db: sqlite3.Connection, config: Config) -> list[int]:
+    rows = db.execute(
+        "SELECT m.host_port FROM app_port_mappings m JOIN apps a ON a.app_id = m.app_id WHERE m.host_port > 0"
+    ).fetchall()
+    ports = {row[0] for row in rows}
+    if not _is_loopback(config.host):
+        ports.add(config.port)
+    return sorted(ports)
+
+
+def sync_host_firewall(db: sqlite3.Connection, config: Config) -> None:
+    """Best-effort: a failure is logged, and leaves the affected ports closed rather than the app down."""
+    global _synced
+    if not os.path.exists(RULESET_PATH):
+        return
+    ports = allowed_ports(db, config)
+    with _lock:
+        if ports == _synced:
+            return
+        try:
+            system_agent_set_firewall_ports_sync(ports)
+        except SystemAgentError:
+            logger.exception("Failed to update the host firewall's allowed ports to {}", ports)
+            return
+        _synced = ports

@@ -15,6 +15,7 @@ from compute_space.core.util import async_wrap
 from openhost_system_agent.detach import APPLY_UNIT
 from openhost_system_agent.protocol import DiffResult
 from openhost_system_agent.protocol import FetchResult
+from openhost_system_agent.protocol import FirewallPorts
 from openhost_system_agent.protocol import MigrationStatus
 from openhost_system_agent.protocol import RemoteInfo
 from openhost_system_agent.updater.paths import DATA_DIR_ENV
@@ -302,3 +303,8 @@ def system_agent_stop_updater_sync() -> None:
 def system_agent_reset_restart_limit_sync() -> None:
     """Reset systemd's start-rate counter before an intentional restart."""
     _run_system_agent("service", "reset-start-limit", timeout=30)
+
+
+def system_agent_set_firewall_ports_sync(ports: list[int]) -> FirewallPorts:
+    """Replace the app ports the host firewall lets through."""
+    return _call_system_agent_sync(FirewallPorts, "firewall", "set-ports", *(str(p) for p in ports), timeout=30)
