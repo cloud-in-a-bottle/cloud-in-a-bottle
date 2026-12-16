@@ -34,159 +34,50 @@ a.banner__text:hover {
   text-decoration: underline;
 }
 
-/* ── Icon nav ───────────────────────────────────────────────────────────
+/* ── Tab strip ──────────────────────────────────────────────────────────
    The entire compute-space navigation, sitting under the banner on every
-   page. Right-aligned so it reads as a toolbar rather than a tab strip. */
+   page: text links on a rule, the current page carried by weight and a bar
+   on the rule. Dashboard on the left, everywhere else grouped on the right,
+   so the row reads as "where you are on one side, the way elsewhere on the
+   other". On a phone the row wraps and the two groups run together. */
 
-.icon-nav {
+.tabs {
   display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-2);
-  margin-bottom: var(--space-5);
-}
-
-.icon-nav__icons {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-/* Pushed hard left so the row reads as "where you are on one side, the way
-   elsewhere on the other". Outweighs the `margin: 0` .section-label sets
-   further down the file, hence the compound selector. */
-.icon-nav .icon-nav__label {
-  display: none;
-  margin: 0 auto 0 0;
-}
-
-/* ── Nav menu (phone) ───────────────────────────────────────────────────
-   The dashboard's phone nav: below the layout breakpoint the icon row and the
-   tiles are both hidden, leaving this list as the way through the space. The
-   panel is absolutely positioned so opening it doesn't shove the page down
-   under the reader's thumb. */
-
-.nav-menu {
-  display: none;
-  position: relative;
-}
-
-.nav-menu__toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-  opacity: 0.8;
-}
-
-.nav-menu__toggle[aria-expanded="true"] {
-  opacity: 1;
-}
-
-.nav-menu__panel {
-  position: absolute;
-  top: calc(100% + var(--space-2));
-  right: 0;
-  z-index: 2;
-  min-width: 190px;
-  background: var(--bg-primary);
-  border: var(--border-w) solid var(--fg-border);
-  box-shadow: var(--shadow-card);
-}
-
-.nav-menu__list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.nav-menu__list a {
-  display: block;
-  padding: var(--space-4);
+  flex-wrap: wrap;
+  gap: 0 var(--space-5);
+  margin: var(--space-2) 0 var(--space-6);
   border-bottom: var(--border-w) solid var(--fg-border);
-  /* Named for the same reason as .nav-back: the docs page links no base.css. */
-  color: var(--fg-primary);
-  font-family: var(--font-sans);
-  font-size: var(--text-body-md);
+}
+
+/* The bar sits on the rule: the tab reaches 1px past its own box, over the
+   strip's border, and the bottom padding puts it back on the baseline grid. */
+.tabs__tab {
+  margin-bottom: -1px;
+  padding: var(--space-2) 0 calc(var(--space-2) + 1px);
+  border-bottom: 2px solid transparent;
+  color: var(--fg-secondary);
   text-decoration: none;
   white-space: nowrap;
 }
 
-.nav-menu__list li:last-child a {
-  border-bottom: 0;
+.tabs__tab:hover {
+  color: var(--fg-primary);
 }
 
-.nav-menu__list a:active {
-  background-image: linear-gradient(var(--interactive-active), var(--interactive-active));
+.tabs__tab[aria-current="page"] {
+  border-bottom-color: var(--fg-primary);
+  color: var(--fg-primary);
+  font-weight: var(--weight-emphasized);
 }
 
-.nav-menu__ext {
-  opacity: 0.5;
+.tabs__tab--first-right {
+  margin-left: auto;
 }
 
 @media (max-width: 640px) {
-  .icon-nav__icons {
-    display: none;
+  .tabs__tab--first-right {
+    margin-left: 0;
   }
-
-  .icon-nav .icon-nav__label,
-  .nav-menu {
-    display: block;
-  }
-
-  /* Off the dashboard the row has nothing left once the icons go, and the back
-     link is the whole phone nav. Hide the row rather than leave its gap. */
-  .icon-nav--icons-only {
-    display: none;
-  }
-}
-
-/* ── Back link ──────────────────────────────────────────────────────────
-   Sits in the page's top-left corner, above and outside the content column,
-   so leaving the page is the first thing on it rather than one more item
-   competing for attention in the nav row.
-
-   Out of flow on purpose: the column reserves the same top padding on every
-   page, and the link drops into that reserved band. In flow it would push the
-   banner down only on the pages that have one, so the header would jump as you
-   navigated. `top` + its 36px line box exactly fill `.layout`'s padding-top. */
-
-.nav-back {
-  position: absolute;
-  top: var(--space-4);
-  left: var(--layout-gutter);
-  /* Above .layout, which is also positioned: on the full-width pages (terminal,
-     logs) the content column reaches the gutter and swallowed the clicks. */
-  z-index: 2;
-  display: flex;
-  width: max-content;
-  align-items: center;
-  gap: var(--space-2);
-  font-family: var(--font-sans);
-  font-size: var(--text-body-md);
-  line-height: var(--leading-loose);
-  text-decoration: none;
-  /* Named rather than inherited: the docs page links only components.css, so
-     there is no base.css anchor colour to fall back to. */
-  color: var(--fg-primary);
-  opacity: 0.8;
-}
-
-/* The arrow is 7px tall inside a 36px line box, so centring it lands the 1px
-   shaft on a half pixel and it renders as two grey rows. The nudge puts the
-   shaft back on the pixel grid, level with the middle of the capitals. */
-.nav-back .icon {
-  margin-top: -1px;
-}
-
-.nav-back:hover {
-  opacity: 1;
-  text-decoration: underline;
 }
 
 /* ── Section header ─────────────────────────────────────────────────── */
@@ -372,8 +263,8 @@ h2.section-title {
   padding: 0 var(--space-3) var(--space-3);
 }
 
-/* The tiles are navigation, and on a phone the nav is the hamburger menu --
-   which carries all three destinations. Hiding the whole section takes its
+/* The tiles are navigation, and on a phone the tab strip carries Deploy and
+   Docs; the deploy page offers the catalog. Hiding the whole section takes its
    heading with it rather than leaving a labelled void. */
 @media (max-width: 640px) {
   .section--tiles {
