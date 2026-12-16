@@ -190,23 +190,3 @@
     path: /etc/openhost
     state: directory
     mode: "0755"
-
-# openhost_system_agent tracks host system state in this migration log.
-# Ansible provisioning establishes the v1 baseline (everything above plus
-# the rest of setup.yml); the agent then applies v2+ migrations on top.
-# Without this baseline the agent reports "No migration history found" and
-# refuses to apply migrations (see openhost_system_agent/migrations/runner.py).
-# Write it only if absent so re-running ansible never clobbers the agent's
-# own appended history.
-- name: Check for existing system migration log
-  stat:
-    path: /etc/openhost/migrations.jsonl
-  register: _migration_log
-
-- name: Write v1 system migration baseline
-  copy:
-    content: |
-      {"version":1,"timestamp":"{{ ansible_facts['date_time']['iso8601'] }}","success":true,"error":null}
-    dest: /etc/openhost/migrations.jsonl
-    mode: "0644"
-  when: not _migration_log.stat.exists

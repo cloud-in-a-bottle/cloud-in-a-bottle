@@ -25,7 +25,7 @@ from openhost_system_agent.migrations.versions.v0014_selective_ownership_repair 
 from openhost_system_agent.migrations.versions.v0015_host_only_app_checkouts import Migration0015HostOnlyAppCheckouts
 
 # Numbered migrations in apply order. Versions MUST start at 2 and be
-# contiguous. v1 is the baseline produced by ansible setup.yml.
+# contiguous. v1 is the baseline that earlier ansible setups recorded on every new host.
 REGISTRY: list[SystemMigration] = [
     Migration0002Baseline(),
     Migration0003RemoveObsoleteHairpinNat(),
