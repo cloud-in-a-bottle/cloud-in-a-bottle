@@ -142,12 +142,16 @@ cosign = "~=3.1"
 # CoreDNS installed through Github, as conda-forge does not support ARM
 [tool.pixi.target.linux-64.dependencies]
 podman = "~=5.8,>=5.8.9"
-crun = ">=1.31"
+# Held below 1.31: conda-forge crun has no systemd support, and from 1.31 it refuses to run a rootless container
+# with limits it cannot put in a cgroup (older versions ran it with the limits silently dropped).
+crun = ">=1.30.1,<1.31"
 
 # aarch64 gets podman + crun from conda-forge.
 [tool.pixi.target.linux-aarch64.dependencies]
 podman = "~=5.8,>=5.8.9"
-crun = ">=1.31"
+# Held below 1.31: conda-forge crun has no systemd support, and from 1.31 it refuses to run a rootless container
+# with limits it cannot put in a cgroup (older versions ran it with the limits silently dropped).
+crun = ">=1.30.1,<1.31"
 
 # system-requirements only apply on the matching platform; on osx-arm64
 # they're ignored.  Linux runtime needs kernel >= 6.8 (idmapped mounts +
