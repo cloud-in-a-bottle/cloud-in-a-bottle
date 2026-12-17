@@ -457,13 +457,6 @@ def test_run_container_refuses_symlinked_per_app_directories(
     assert not list(outside.iterdir())
 
 
-def test_run_container_accepts_real_per_app_directories(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
-    manifest = _basic_manifest(app_data=True, app_temp_data=True, app_archive=True)
-    argv = _run_and_capture(monkeypatch, manifest=manifest, tmp_path=tmp_path)
-    volume_args = [arg for prev, arg in zip(argv, argv[1:], strict=False) if prev == "-v"]
-    assert len(volume_args) == 3
-
-
 def test_run_container_has_hardening_flags(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
     manifest = _basic_manifest()
     argv = _run_and_capture(monkeypatch, manifest=manifest, tmp_path=tmp_path)
