@@ -276,6 +276,16 @@ def _bind_mount_arg(host_path: str, container_path: str, *, read_only: bool = Fa
     return f"{host_path}:{container_path}:{options}"
 
 
+def _require_real_directory(path: str) -> None:
+    """Refuse to bind-mount ``path`` unless it is a directory and not a symlink.
+
+    A per-app data directory can be replaced by a symlink through a writable
+    parent mount; mounting it would expose whatever the link points at.
+    """
+    if os.path.islink(path) or not os.path.isdir(path):
+        raise RuntimeError(f"Refusing to mount {path}: not a real directory")
+
+
 def app_data_dir(data_dir: str, app_name: str) -> str:
     """Host path of an app's persistent ``app_data`` directory, under ``Config.persistent_data_dir``."""
     return os.path.join(data_dir, "app_data", app_name)
@@ -431,8 +441,10 @@ def run_container(
         )
     else:
         if has_app_data:
+            _require_real_directory(host_app_data_dir)
             cmd.extend(["-v", _bind_mount_arg(host_app_data_dir, c_app_data)])
         if has_app_temp:
+            _require_real_directory(app_temp_dir)
             cmd.extend(["-v", _bind_mount_arg(app_temp_dir, c_app_temp)])
 
     if wants_all_app_data:
@@ -441,6 +453,7 @@ def run_container(
         if os.path.isdir(archive_dir):
             cmd.extend(["-v", _bind_mount_arg(archive_dir, f"{CONTAINER_ROOT}/app_archive")])
     elif has_app_archive:
+        _require_real_directory(app_archive_dir)
         cmd.extend(["-v", _bind_mount_arg(app_archive_dir, c_app_archive)])
 
     # Structured port mappings: bind TCP+UDP on 0.0.0.0.  host_port

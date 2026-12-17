@@ -409,7 +409,11 @@ def _run_and_capture(
     os.makedirs(data_dir, exist_ok=True)
     os.makedirs(temp_data_dir, exist_ok=True)
     os.makedirs(archive_dir, exist_ok=True)
-    os.makedirs(os.path.join(temp_data_dir, "app_temp_data", manifest.name), exist_ok=True)
+    # Provisioning creates an app's per-app directories before its container starts.
+    for parent in (os.path.join(data_dir, "app_data"), os.path.join(temp_data_dir, "app_temp_data")):
+        os.makedirs(os.path.join(parent, manifest.name), exist_ok=True)
+    if manifest.app_archive:
+        os.makedirs(os.path.join(archive_dir, manifest.name), exist_ok=True)
 
     run_container(
         manifest.name,
@@ -426,6 +430,38 @@ def _run_and_capture(
     run_cmds = [c for c in runs if c[:2] == ["podman", "run"]]
     assert len(run_cmds) == 1
     return run_cmds[0]
+
+
+@pytest.mark.parametrize("tier", ["app_data", "app_temp_data", "app_archive"])
+def test_run_container_refuses_symlinked_per_app_directories(
+    tmp_path, monkeypatch: pytest.MonkeyPatch, tier: str
+) -> None:
+    """A per-app directory replaced by a symlink is not mounted, whatever it points at."""
+    manifest = _basic_manifest(app_data=True, app_temp_data=True, app_archive=True)
+    parents = {
+        "app_data": tmp_path / "persistent" / "app_data",
+        "app_temp_data": tmp_path / "temp" / "app_temp_data",
+        "app_archive": tmp_path / "archive",
+    }
+    for parent in parents.values():
+        (parent / manifest.name).mkdir(parents=True, exist_ok=True)
+    link = parents[tier] / manifest.name
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    link.rmdir()
+    link.symlink_to(outside, target_is_directory=True)
+
+    with pytest.raises(RuntimeError, match="not a real directory"):
+        _run_and_capture(monkeypatch, manifest=manifest, tmp_path=tmp_path)
+    # No container is started, so nothing was mounted through the link.
+    assert not list(outside.iterdir())
+
+
+def test_run_container_accepts_real_per_app_directories(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    manifest = _basic_manifest(app_data=True, app_temp_data=True, app_archive=True)
+    argv = _run_and_capture(monkeypatch, manifest=manifest, tmp_path=tmp_path)
+    volume_args = [arg for prev, arg in zip(argv, argv[1:], strict=False) if prev == "-v"]
+    assert len(volume_args) == 3
 
 
 def test_run_container_has_hardening_flags(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:

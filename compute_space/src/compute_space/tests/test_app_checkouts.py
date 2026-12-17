@@ -31,6 +31,8 @@ def test_checkout_is_outside_every_mount(tmp_path: Path, monkeypatch: pytest.Mon
     assert (checkout / "source.txt").read_text() == "source"
     assert not clone.parent.exists()
     assert checkout.parent.stat().st_mode & 0o777 == 0o700
+    # Provisioning creates an app's per-app data directories before its container starts.
+    (Path(config.persistent_data_dir) / "app_data" / "myapp").mkdir(parents=True)
     manifest = AppManifest(name="myapp", version="1", app_temp_data=True, access_all_app_data=all_data)
     run = Mock(return_value=subprocess.CompletedProcess([], 0, "container-id", ""))
     monkeypatch.setattr(subprocess, "run", run)
