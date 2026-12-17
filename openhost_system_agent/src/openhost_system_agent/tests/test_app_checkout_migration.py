@@ -8,6 +8,7 @@ import pytest
 
 from openhost_system_agent.migrations.migration_log import current_host_version
 from openhost_system_agent.migrations.migration_log import read_log
+from openhost_system_agent.migrations.registry import REGISTRY
 from openhost_system_agent.migrations.runner import apply_system_migrations
 from openhost_system_agent.migrations.versions import v0015_host_only_app_checkouts as migration
 
@@ -172,6 +173,8 @@ def test_runner_records_checkout_migration_and_retries(
     db_path, _root, source, destination = checkout_layout
     ledger = tmp_path / "migrations.jsonl"
     ledger.write_text('{"version":14,"success":true}\n')
+    # Later migrations touch real host paths; this test is about v15 alone.
+    registry = [m for m in REGISTRY if m.version <= 15]
     monkeypatch.setenv("OPENHOST_DATA_DIR", str(db_path.parent))
     monkeypatch.setattr(os, "geteuid", lambda: 0)
     monkeypatch.setattr(subprocess, "run", Mock(return_value=subprocess.CompletedProcess([], 0, "inactive\n")))
@@ -179,16 +182,16 @@ def test_runner_records_checkout_migration_and_retries(
         with monkeypatch.context() as failure:
             failure.setattr(os, "fsync", Mock(side_effect=OSError("interrupted")))
             with pytest.raises(OSError, match="interrupted"):
-                apply_system_migrations(str(ledger))
+                apply_system_migrations(str(ledger), registry)
         assert current_host_version(read_log(str(ledger))) == 14
         assert _stored_path(db_path) == str(source)
-    assert apply_system_migrations(str(ledger)) == [15]
+    assert apply_system_migrations(str(ledger), registry) == [15]
     assert current_host_version(read_log(str(ledger))) == 15
     assert _stored_path(db_path) == str(destination)
     assert (destination / "source.txt").read_text() == "installed source"
     assert not source.exists()
     completed = ledger.read_text()
     stopped_containers.reset_mock()
-    assert apply_system_migrations(str(ledger)) == []
+    assert apply_system_migrations(str(ledger), registry) == []
     stopped_containers.assert_not_called()
     assert ledger.read_text() == completed

@@ -14,6 +14,12 @@ Security defaults: ``--cap-drop=ALL`` then re-add ``DEFAULT_CAPABILITIES``
 ``OPENHOST_ROUTER_URL`` points at ``host.containers.internal`` (podman's
 native host-gateway alias); ``host.docker.internal`` is also registered
 via ``--add-host`` so existing Dockerfiles keep resolving.
+
+Egress: every container with its own network namespace carries an
+annotation that makes podman run ``core/egress/oci_hook.py`` on each start,
+which rejects private address ranges (the owner's LAN, link-local,
+Tailscale).  ``network_host`` apps share the host's namespace and are not
+filtered.
 """
 
 from __future__ import annotations
@@ -29,6 +35,10 @@ from typing import NoReturn
 
 import attr
 
+from compute_space.core.egress.oci_hook import EGRESS_ANNOTATION
+from compute_space.core.egress.oci_hook import NFT
+from compute_space.core.egress.oci_hook import NFT_TABLE
+from compute_space.core.egress.oci_hook import EgressPolicy
 from compute_space.core.ip import is_bindable
 from compute_space.core.logging import logger
 from compute_space.core.manifest import AppManifest
@@ -366,6 +376,9 @@ def run_container(
         logger.warning("App {} uses network_host — all network isolation is disabled", app_name)
         cmd.append("--network=host")
     else:
+        # Selects the egress firewall the OCI hook installs in this container's network namespace (see
+        # core/egress/oci_hook.py).  network_host containers share the host's namespace, so there is none to filter.
+        cmd.extend(["--annotation", f"{EGRESS_ANNOTATION}={EgressPolicy.LAN_BLOCKED}"])
         cmd.extend(
             [
                 "-p",
@@ -499,8 +512,49 @@ def run_container(
         raise RuntimeError(f"Container start failed:\n{result.stderr}")
 
     container_id = result.stdout.strip()
+    if not manifest.network_host:
+        try:
+            _verify_egress_firewall(container_id)
+        except EgressFirewallMissing as exc:
+            subprocess.run(["podman", "rm", "-f", container_id], capture_output=True, timeout=30)
+            _append_log(app_name, temp_data_dir, f"ERROR: {exc}\n")
+            raise
     _append_log(app_name, temp_data_dir, f"Container started: {container_id[:12]}\n\n")
     return container_id
+
+
+class EgressFirewallMissing(RuntimeError):
+    pass
+
+
+def _verify_egress_firewall(container_id: str) -> None:
+    """Raise if a running container's network namespace lacks the egress table the OCI hook installs.
+
+    Podman silently skips hooks it can't find, so a host whose containers.conf doesn't list the hook directory would
+    otherwise run every app with unrestricted egress.  A container that already exited has no namespace to check;
+    podman reruns the hook whenever it restarts it.
+    """
+    inspect = subprocess.run(
+        ["podman", "inspect", "-f", "{{.State.Running}} {{.NetworkSettings.SandboxKey}}", container_id],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    running, _, netns = inspect.stdout.strip().partition(" ")
+    if inspect.returncode != 0 or running != "true":
+        return
+    listed = subprocess.run(
+        ["podman", "unshare", "nsenter", f"--net={netns}", NFT, "list", "table", "inet", NFT_TABLE],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    if listed.returncode != 0:
+        raise EgressFirewallMissing(
+            f"Container {container_id[:12]} started without its egress firewall (nftables table {NFT_TABLE}): "
+            "the OCI hook did not run.  Check that ~/.config/containers/containers.conf lists the hook directory "
+            f"(see ansible/tasks/containers.yml).\n{listed.stderr}"
+        )
 
 
 def stop_container(container_id: str) -> None:
