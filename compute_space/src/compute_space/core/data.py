@@ -42,6 +42,12 @@ def rmtree_with_sudo_fallback(path: str, *, raise_on_failure: bool = False) -> N
                 os.chmod(parent, stat.S_IRWXU)
             except OSError:
                 pass
+        if func is os.open:
+            # Emptying a directory rather than removing an entry: shutil has already given up
+            # on this directory by the time the hook runs, and a hook that returns leaves it
+            # and everything in it behind. Returning is therefore not a retry; the error is
+            # raised so that the caller's sudo fallback can remove the tree instead.
+            raise _exc
         func(err_path)
 
     try:
@@ -189,101 +195,32 @@ def make_data_dirs_and_env_vars(
 def remove_router_log_dir(log_dir: str) -> None:
     """Delete an app's router log directory without following a symlink in its path.
 
-    ``rmtree`` and the sudo fallback both resolve a path from its root again, so they
-    cannot be pointed at a directory that was checked a moment earlier.  The log parent
-    is pinned by descriptor instead (refusing symlinks at any level) and the app's
-    directory and everything below it are removed relative to that descriptor, so a
-    symlink swapped into the path after the open is never looked at.  A symlink found
-    where the app's directory should be is refused, and symlinks below it are unlinked,
-    not followed.  A missing directory is not an error.
+    ``rmtree`` resolves a path from its root again, so it cannot be handed the log
+    directory's own path: a symlink swapped in after a check would be followed.  The log
+    parent is pinned by descriptor instead (refusing symlinks at any level) and the
+    removal is given a path through that descriptor, ``/proc/self/fd/<n>/<app>``, whose
+    last part is looked up inside the pinned directory.  No name above the app's own
+    directory is resolved again.  A symlink in place of the app's directory is refused
+    rather than followed, so nothing outside the log parent can be removed.  A missing
+    directory is not an error.
     """
     parent, name = os.path.split(log_dir)
     try:
         with log_dir_fd(parent) as parent_fd:
-            _remove_child_dir(parent_fd, name)
+            if _is_symlink_at(parent_fd, name):
+                raise OSError(f"Refusing to remove {log_dir}: it is a symlink")
+            rmtree_with_sudo_fallback(os.path.join(f"/proc/self/fd/{parent_fd}", name))
     except FileNotFoundError:
         return  # the parent or the app's directory is already gone
     except OSError as e:
         logger.warning("Could not remove log directory {}: {}", log_dir, e)
 
 
-def _remove_child_dir(parent_fd: int, name: str) -> None:
-    """Delete the directory ``name`` inside the directory open as ``parent_fd``, with its contents.
-
-    Every step is relative to a descriptor that is already open, so no path is looked up
-    again.  Directories still being emptied sit on ``pending`` rather than the call stack,
-    each as the descriptor of the directory holding it, its name there, and its own descriptor.
-    """
+def _is_symlink_at(dir_fd: int, name: str) -> bool:
     try:
-        child_fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent_fd)
+        return stat.S_ISLNK(os.stat(name, dir_fd=dir_fd, follow_symlinks=False).st_mode)
     except FileNotFoundError:
-        return  # gone by the time we got here
-    pending = [(parent_fd, name, child_fd)]
-    try:
-        while pending:
-            holder_fd, dir_name, dir_fd = pending[-1]
-            entry = _next_entry(dir_fd)
-            if entry is None:
-                try:
-                    os.rmdir(dir_name, dir_fd=holder_fd)
-                except PermissionError:
-                    _make_writable(holder_fd, dir_name)
-                    os.rmdir(dir_name, dir_fd=holder_fd)
-                os.close(dir_fd)
-                pending.pop()
-                continue
-            try:
-                _remove_entry(dir_fd, entry, pending)
-            except PermissionError:
-                # The router owns this directory, so a read-only one is made writable and tried again.
-                _make_writable(holder_fd, dir_name)
-    finally:
-        for _, _, fd in pending:
-            os.close(fd)
-
-
-def _next_entry(dir_fd: int) -> str | None:
-    """Return an entry of the directory open as ``dir_fd`` that still exists, or None when it is empty."""
-    for entry in os.listdir(dir_fd):
-        try:
-            os.stat(entry, dir_fd=dir_fd, follow_symlinks=False)
-        except FileNotFoundError:
-            continue
-        return entry
-    return None
-
-
-def _remove_entry(dir_fd: int, entry: str, pending: list[tuple[int, str, int]]) -> None:
-    """Remove one entry of the directory open as ``dir_fd``; a subdirectory is queued on ``pending`` to empty next."""
-    try:
-        info = os.stat(entry, dir_fd=dir_fd, follow_symlinks=False)
-    except FileNotFoundError:
-        return  # removed by something else meanwhile
-    if not stat.S_ISDIR(info.st_mode):
-        try:
-            os.unlink(entry, dir_fd=dir_fd)
-        except FileNotFoundError:
-            pass
-        return
-    try:
-        child_fd = os.open(entry, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=dir_fd)
-    except FileNotFoundError:
-        return  # it vanished between the stat and the open
-    except OSError:
-        # Nothing else can go wrong opening a directory that was just seen to be one, other than
-        # it having changed under us, so there is nothing to descend into.
-        return
-    pending.append((dir_fd, entry, child_fd))
-
-
-def _make_writable(holder_fd: int, name: str) -> None:
-    """Give the router write access to a log directory it owns, so its contents can be removed.
-
-    A directory without write permission for the router can be opened but not emptied.  The
-    mode is changed through the holding directory's descriptor and not followed if ``name``
-    is a link, which the walk never expects it to be.
-    """
-    os.chmod(name, stat.S_IRWXU, dir_fd=holder_fd, follow_symlinks=False)
+        return False
 
 
 def deprovision_temp_data(app_name: str, temp_data_dir: str) -> None:

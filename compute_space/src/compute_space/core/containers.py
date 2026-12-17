@@ -19,12 +19,14 @@ via ``--add-host`` so existing Dockerfiles keep resolving.
 from __future__ import annotations
 
 import ctypes
+import errno
 import json
 import os
 import re
 import sqlite3
 import stat
 import subprocess
+from collections.abc import Callable
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC
@@ -196,7 +198,7 @@ def rename_log_dir(parent_fd: int, old_name: str, new_name: str) -> None:
     between checking for the new name and using it.  ``os.rename`` would instead silently
     replace an empty directory that appeared under the new name in between.
     """
-    result = _libc.renameat2(
+    result = _renameat2()(
         ctypes.c_int(parent_fd),
         old_name.encode(),
         ctypes.c_int(parent_fd),
@@ -209,9 +211,17 @@ def rename_log_dir(parent_fd: int, old_name: str, new_name: str) -> None:
 
 
 _RENAME_NOREPLACE = 1
-_libc = ctypes.CDLL(None, use_errno=True)
-if not hasattr(_libc, "renameat2"):
-    raise ImportError("renameat2 is required to rename a log directory without replacing an existing one")
+
+
+def _renameat2() -> Callable[..., int]:
+    # Looked up when a rename is asked for rather than when this module is imported:
+    # this module is imported everywhere, and a libc without renameat2 (macOS, musl)
+    # must not stop the router from starting over a rename it may never perform.
+    libc = ctypes.CDLL(None, use_errno=True)
+    try:
+        return libc.renameat2
+    except AttributeError:
+        raise OSError(errno.ENOSYS, "renaming without replacing an existing directory is not supported here") from None
 
 
 @contextmanager

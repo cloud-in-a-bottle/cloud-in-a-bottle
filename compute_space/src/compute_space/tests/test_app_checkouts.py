@@ -113,15 +113,19 @@ def test_deprovision_removes_the_pinned_log_directory_when_its_path_is_swapped(
     (elsewhere / "myapp").mkdir(parents=True)
     (elsewhere / "myapp" / "keep.txt").write_text("keep")
 
-    # Swap the log parent for a symlink to elsewhere at the moment the app's log directory
-    # is opened: the log parent is pinned by then, and nothing below it has been removed yet.
+    # The app's log directory holds a subdirectory, which the removal opens relative to the
+    # app's directory once that has been reached through the pinned log parent. Swap the log
+    # parent for a symlink to elsewhere at that moment: the pin is taken by then, and nothing
+    # has been removed yet.
+    (log_parent / "myapp" / "sub").mkdir()
+    (log_parent / "myapp" / "sub" / "docker.log").write_text("log")
     real_open = os.open
     swapped = False
 
     def swapping_open(path: str, flags: int, *args: object, **kwargs: object) -> int:
         nonlocal swapped
         fd = real_open(path, flags, *args, **kwargs)
-        if path == "myapp" and kwargs.get("dir_fd") is not None and not swapped:
+        if path == "sub" and kwargs.get("dir_fd") is not None and not swapped:
             swapped = True
             os.rename(log_parent, temp_root / "app_logs-moved")
             log_parent.symlink_to(elsewhere, target_is_directory=True)
@@ -133,6 +137,28 @@ def test_deprovision_removes_the_pinned_log_directory_when_its_path_is_swapped(
     assert swapped, "the test never reached the app's log directory"
     assert not (temp_root / "app_logs-moved" / "myapp").exists()
     assert (elsewhere / "myapp" / "keep.txt").read_text() == "keep"
+
+
+def test_deprovision_gives_up_on_an_unreadable_log_subdirectory_without_hanging(tmp_path: Path) -> None:
+    config = DefaultConfig(data_root_dir=str(tmp_path))
+    config.make_all_dirs()
+    log_dir = Path(config.temporary_data_dir) / "app_logs" / "myapp"
+    locked = log_dir / "locked"
+    locked.mkdir(parents=True)
+    (locked / "docker.log").write_text("log")
+    log_dir.joinpath("docker.log").write_text("log")
+    locked.chmod(0o000)
+    # No privilege to fall back to in a test, so the removal has nothing else to try.
+    monkey = pytest.MonkeyPatch()
+    monkey.setattr(data_mod.subprocess, "run", Mock(side_effect=FileNotFoundError("sudo")))
+    try:
+        deprovision_temp_data("myapp", config.temporary_data_dir)
+    finally:
+        monkey.undo()
+        locked.chmod(0o700)
+
+    # It reports the directory rather than retrying it forever, and nothing is invented as removed.
+    assert locked.is_dir()
 
 
 def test_deprovision_removes_a_log_directory_deeper_than_the_recursion_limit(tmp_path: Path) -> None:

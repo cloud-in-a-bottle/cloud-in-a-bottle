@@ -234,6 +234,24 @@ def test_rename_refuses_when_the_new_log_directory_already_exists(cfg_factory: A
     assert (Path(cfg.persistent_data_dir) / "app_data" / "old-name").exists()
 
 
+def test_rename_refuses_an_existing_new_log_directory_when_the_app_has_none(cfg_factory: Any) -> None:
+    cfg = cfg_factory(20225)
+    app_id = _seed_app_row(cfg.db_path, "old-name")
+    _make_per_app_dirs(cfg, "old-name", ["app_data", "app_temp_data"])
+    logs_parent = Path(cfg.temporary_data_dir) / "app_logs"
+    new_logs = logs_parent / "new-name"
+    new_logs.mkdir(parents=True)
+    (new_logs / "docker.log").write_text("someone else's log")
+
+    status, payload = _post_rename(cfg, app_id, "new-name")
+
+    # The app must not end up writing its logs into a directory that was already there.
+    assert status == 500, payload
+    assert "already exists" in payload["extra"]["output"]
+    assert (new_logs / "docker.log").read_text() == "someone else's log"
+    assert (Path(cfg.persistent_data_dir) / "app_data" / "old-name").exists()
+
+
 def test_rename_rollback_on_archive_failure(cfg_factory: Any) -> None:
     """If the archive-tier rename fails partway through (e.g. JuiceFS mount transiently unhealthy), the previously-renamed app_data and app_temp_data dirs must be rolled back so on-disk state matches the unchanged DB rows."""
     cfg = cfg_factory(20202)

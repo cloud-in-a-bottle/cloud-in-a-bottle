@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import errno
 import os
 import re
 import shutil
@@ -1046,6 +1047,15 @@ async def remove_app(
     return Response(content=OkResponse(ok=True), status_code=202, media_type=MediaType.JSON)
 
 
+def _name_taken(dir_fd: int, name: str) -> bool:
+    """Return whether anything, including a dangling symlink, is called ``name`` in the directory open as ``dir_fd``."""
+    try:
+        os.stat(name, dir_fd=dir_fd, follow_symlinks=False)
+    except FileNotFoundError:
+        return False
+    return True
+
+
 def _rename_app_storage_dirs(config: Config, old_name: str, new_name: str, archive_dir: str) -> str | None:
     """Discard unowned checkout conflicts, then rename app storage with rollback of moved directories.
 
@@ -1094,11 +1104,17 @@ def _rename_app_storage_dirs(config: Config, old_name: str, new_name: str, archi
                         rmtree_with_sudo_fallback(new_checkout, raise_on_failure=True)
                 # Anything already under the new log name is not this app's: the rename below
                 # refuses to replace it, rather than leaving the app's logs under the old name.
+                if _name_taken(log_parent_fd, new_name):
+                    return f"A log directory for {new_name!r} already exists; refusing to rename so logs aren't mixed."
                 try:
                     rename_log_dir(log_parent_fd, old_name, new_name)
                 except FileNotFoundError:
-                    pass  # this app has no log directory yet
-                except FileExistsError:
+                    pass  # this app has no log directory yet; the new name was free a moment ago
+                except OSError as e:
+                    # A taken new name is reported as "exists" or, for a directory with
+                    # something in it, as "not empty"; either way nothing was renamed.
+                    if e.errno not in (errno.EEXIST, errno.ENOTEMPTY):
+                        raise
                     return f"A log directory for {new_name!r} already exists; refusing to rename so logs aren't mixed."
                 else:
                     log_renamed = True
