@@ -245,6 +245,13 @@ class Config:
 
     def make_all_dirs(self) -> None:
         """Make all necessary directories for the config."""
+        # The router opens its directories one component at a time without following
+        # symlinks, which cannot handle "..": the kernel resolves it against what a
+        # symlink points at, so collapsing it as text can name a different directory
+        # than other code reaches. Refuse it here, at startup, where the reason is
+        # clear; otherwise reading an app's logs or removing an app would fail later.
+        if ".." in Path(self.data_root_dir).parts:
+            raise ValueError(f"data_root_dir must not contain '..': {self.data_root_dir!r}")
         assert os.path.exists(self.data_root_dir)
         os.makedirs(self.persistent_data_dir, exist_ok=True)
         os.makedirs(self.temporary_data_dir, exist_ok=True)

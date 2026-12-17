@@ -515,16 +515,29 @@ def test_build_log_rejects_symlink_parent(tmp_path: Path) -> None:
     assert not (outside / "app").exists()
 
 
-def test_log_path_with_dot_dot_resolves_inside_the_tree_without_following_a_symlink(tmp_path: Path) -> None:
+def test_log_path_with_dot_dot_is_refused_rather_than_resolved_by_text(tmp_path: Path) -> None:
     (tmp_path / "real").mkdir()
     (tmp_path / "link").symlink_to("real", target_is_directory=True)
 
-    # ".." is collapsed as text, so the symlinked component leaves the path before the walk
-    # starts: nothing follows it, and the result stays inside the tree.
-    containers.append_text_log(str(tmp_path / "link" / ".." / "app_logs" / "app" / "docker.log"), "output\n")
+    # Collapsing "link/.." as text would name a different directory than the kernel does,
+    # so logs could end up where nothing else looks for them. The path is refused, by the
+    # walk stopping at the symlink or at the "..", whichever it meets first.
+    with pytest.raises((OSError, ValueError)):
+        containers.append_text_log(str(tmp_path / "link" / ".." / "app_logs" / "app" / "docker.log"), "output\n")
 
-    assert (tmp_path / "app_logs" / "app" / "docker.log").read_text() == "output\n"
+    # Nothing was written, and the symlink's target was not followed.
+    assert sorted(tmp_path.iterdir()) == [tmp_path / "link", tmp_path / "real"]
     assert list((tmp_path / "real").iterdir()) == []
+
+
+def test_log_path_with_dot_dot_after_a_real_directory_is_refused(tmp_path: Path) -> None:
+    (tmp_path / "base").mkdir()
+
+    # Here nothing is met before the "..", so it is the ".." itself that is refused.
+    with pytest.raises(ValueError, match="cannot contain"):
+        containers.append_text_log(str(tmp_path / "base" / ".." / "app_logs" / "app" / "docker.log"), "output\n")
+
+    assert list(tmp_path.iterdir()) == [tmp_path / "base"]
 
 
 def test_build_log_write_stays_in_open_directory_when_path_is_swapped(

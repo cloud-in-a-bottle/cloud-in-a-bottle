@@ -167,18 +167,17 @@ def ensure_log_dir(log_file: str) -> None:
 @contextmanager
 def _log_directory(log_file: str, *, create: bool = False) -> Iterator[int]:
     """Walk one component at a time so a directory swap cannot redirect a later open."""
-    # ``..`` is collapsed before the walk rather than refused, so that a configured data
-    # directory written with one in it still works. This is string manipulation only, so
-    # nothing is followed to do it, and the walk below still opens every remaining
-    # component without following symlinks. A relative path may keep a leading ``..``,
-    # which would climb out of where the walk started; that is refused.
-    directory = Path(os.path.normpath(os.path.dirname(log_file)))
+    # ``..`` is refused rather than collapsed: collapsing is text manipulation, while the
+    # kernel resolves ``..`` against what a symlink points at, so the two can name different
+    # directories and logs would end up somewhere other code never looks. The configured
+    # data directory is checked for ``..`` when it is loaded, so this is not reached for it.
+    directory = Path(log_file).parent
     flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     fd = os.open(directory.anchor or ".", flags)
     try:
         for part in directory.parts[bool(directory.anchor) :]:
             if part == "..":
-                raise ValueError(f"Relative log path cannot start with '..': {log_file}")
+                raise ValueError(f"Log path cannot contain '..': {log_file}")
             try:
                 child = os.open(part, flags, dir_fd=fd)
             except FileNotFoundError:

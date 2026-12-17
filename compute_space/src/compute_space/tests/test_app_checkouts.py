@@ -16,7 +16,6 @@ from compute_space.core.app_checkouts import app_checkout_dir
 from compute_space.core.apps import move_clone_to_app_checkout_dir
 from compute_space.core.containers import app_container_name
 from compute_space.core.containers import build_image
-from compute_space.core.containers import get_docker_logs
 from compute_space.core.containers import run_container
 from compute_space.core.containers import stop_container
 from compute_space.core.data import deprovision_data
@@ -201,23 +200,39 @@ def test_deprovision_unlinks_a_symlink_inside_a_read_only_log_subdirectory(tmp_p
     assert not log_dir.exists()
 
 
-def test_deprovision_and_log_reading_work_with_a_dot_dot_in_the_configured_data_root(tmp_path: Path) -> None:
-    (tmp_path / "work").mkdir()
-    # A data root an operator wrote with a ".." in it resolves to the same directory.
-    config = DefaultConfig(data_root_dir=str(tmp_path / "work" / ".."))
-    config.make_all_dirs()
-    root = Path(config.temporary_data_dir)
+def test_deprovision_reports_a_log_path_it_cannot_open_instead_of_stopping(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A data root that keeps a leading ".." is refused when directories are created, so an
+    # app should never have one. If one is reached anyway, removal must not stop halfway.
+    data = tmp_path / "data" / "temporary_data"
     for sub in ("app_temp_data/demo", "app_logs/demo", "app_checkouts/demo"):
-        (root / sub).mkdir(parents=True, exist_ok=True)
-        (root / sub / "docker.log").write_text("build output")
+        (data / sub).mkdir(parents=True)
+    (tmp_path / "work").mkdir()
+    monkeypatch.chdir(tmp_path / "work")
 
-    assert get_docker_logs("demo", config.temporary_data_dir) == "build output"
-    deprovision_temp_data("demo", config.temporary_data_dir)
+    deprovision_temp_data("demo", "../data/temporary_data")
 
-    # Every part of the app is removed, rather than the removal stopping partway through.
-    assert not (root / "app_logs" / "demo").exists()
-    assert not (root / "app_checkouts" / "demo").exists()
-    assert not (root / "app_temp_data" / "demo").exists()
+    assert not (data / "app_temp_data" / "demo").exists()
+    assert not (data / "app_checkouts" / "demo").exists()
+    # Nothing was removed through a path the router refused to open.
+    assert (data / "app_logs" / "demo").exists()
+
+
+@pytest.mark.parametrize("data_root", ["work/..", "../elsewhere"])
+def test_a_data_root_with_dot_dot_is_refused_when_directories_are_created(tmp_path: Path, data_root: str) -> None:
+    (tmp_path / "work").mkdir()
+    (tmp_path / "elsewhere").mkdir()
+    # Without this check the failure would come later, as an unexplained error partway
+    # through reading an app's logs or removing an app.
+    config = DefaultConfig(data_root_dir=str(tmp_path / data_root))
+
+    with pytest.raises(ValueError, match="must not contain"):
+        config.make_all_dirs()
+
+    # Nothing was created anywhere under the refused root.
+    assert not (tmp_path / "persistent_data").exists()
+    assert not (tmp_path / "elsewhere" / "persistent_data").exists()
 
 
 def test_deprovision_removes_a_log_directory_deeper_than_the_recursion_limit(tmp_path: Path) -> None:

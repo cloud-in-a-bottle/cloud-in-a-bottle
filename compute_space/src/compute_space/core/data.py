@@ -231,7 +231,10 @@ def remove_router_log_dir(log_dir: str) -> None:
             )
     except FileNotFoundError:
         return  # the parent or the app's directory is already gone
-    except OSError as e:
+    except (OSError, ValueError) as e:
+        # ValueError is a path the walk refuses, such as one containing "..". The data root
+        # is checked for that when directories are created, so this is not expected; it is
+        # reported rather than raised, so removing an app does not stop halfway through.
         logger.warning("Could not remove log directory {}: {}", log_dir, e)
 
 
