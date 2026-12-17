@@ -66,6 +66,7 @@ from compute_space.core.containers import get_docker_logs
 from compute_space.core.containers import log_dir_fd
 from compute_space.core.containers import log_timestamp
 from compute_space.core.containers import open_text_log
+from compute_space.core.containers import rename_log_dir
 from compute_space.core.containers import stop_app_process
 from compute_space.core.containers import stop_container
 from compute_space.core.data import rmtree_with_sudo_fallback
@@ -1091,12 +1092,15 @@ def _rename_app_storage_dirs(config: Config, old_name: str, new_name: str, archi
                         os.unlink(new_checkout)
                     else:
                         rmtree_with_sudo_fallback(new_checkout, raise_on_failure=True)
-                # Anything already under the new log name is not this app's, so refuse rather
-                # than leave the app's logs under its old name or hand it someone else's.
-                if any(name == new_name for name in os.listdir(log_parent_fd)):
+                # Anything already under the new log name is not this app's: the rename below
+                # refuses to replace it, rather than leaving the app's logs under the old name.
+                try:
+                    rename_log_dir(log_parent_fd, old_name, new_name)
+                except FileNotFoundError:
+                    pass  # this app has no log directory yet
+                except FileExistsError:
                     return f"A log directory for {new_name!r} already exists; refusing to rename so logs aren't mixed."
-                if any(name == old_name for name in os.listdir(log_parent_fd)):
-                    os.rename(old_name, new_name, src_dir_fd=log_parent_fd, dst_dir_fd=log_parent_fd)
+                else:
                     log_renamed = True
                 for parent in rename_parents:
                     old_dir = os.path.join(parent, old_name)
@@ -1117,7 +1121,7 @@ def _rename_app_storage_dirs(config: Config, old_name: str, new_name: str, archi
                         )
                 if log_renamed:
                     try:
-                        os.rename(new_name, old_name, src_dir_fd=log_parent_fd, dst_dir_fd=log_parent_fd)
+                        rename_log_dir(log_parent_fd, new_name, old_name)
                     except OSError as rollback_exc:
                         logger.error("Rollback of log rename {} -> {} failed: {}", new_name, old_name, rollback_exc)
                 return str(exc)

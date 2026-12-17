@@ -190,39 +190,100 @@ def remove_router_log_dir(log_dir: str) -> None:
     """Delete an app's router log directory without following a symlink in its path.
 
     ``rmtree`` and the sudo fallback both resolve a path from its root again, so they
-    cannot be pointed at a directory that was checked a moment earlier.  The directory
-    is pinned by descriptor instead (refusing symlinks at any level) and everything
-    below it is unlinked relative to that descriptor, so a symlink swapped into the path
-    after the open is never looked at.  Symlinks found inside the directory are unlinked,
+    cannot be pointed at a directory that was checked a moment earlier.  The log parent
+    is pinned by descriptor instead (refusing symlinks at any level) and the app's
+    directory and everything below it are removed relative to that descriptor, so a
+    symlink swapped into the path after the open is never looked at.  A symlink found
+    where the app's directory should be is refused, and symlinks below it are unlinked,
     not followed.  A missing directory is not an error.
     """
+    parent, name = os.path.split(log_dir)
     try:
-        with log_dir_fd(log_dir) as log_fd:
-            _rmtree_fd(log_fd)
-            os.rmdir(log_dir)
+        with log_dir_fd(parent) as parent_fd:
+            _remove_child_dir(parent_fd, name)
     except FileNotFoundError:
-        return
+        return  # the parent or the app's directory is already gone
     except OSError as e:
         logger.warning("Could not remove log directory {}: {}", log_dir, e)
 
 
-def _rmtree_fd(dir_fd: int) -> None:
-    """Recursively unlink everything inside the directory open as ``dir_fd``."""
-    for name in os.listdir(dir_fd):
-        info = os.stat(name, dir_fd=dir_fd, follow_symlinks=False)
-        if stat.S_ISDIR(info.st_mode):
-            try:
-                child = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=dir_fd)
-            except OSError:
-                os.unlink(name, dir_fd=dir_fd)
+def _remove_child_dir(parent_fd: int, name: str) -> None:
+    """Delete the directory ``name`` inside the directory open as ``parent_fd``, with its contents.
+
+    Every step is relative to a descriptor that is already open, so no path is looked up
+    again.  Directories still being emptied sit on ``pending`` rather than the call stack,
+    each as the descriptor of the directory holding it, its name there, and its own descriptor.
+    """
+    try:
+        child_fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent_fd)
+    except FileNotFoundError:
+        return  # gone by the time we got here
+    pending = [(parent_fd, name, child_fd)]
+    try:
+        while pending:
+            holder_fd, dir_name, dir_fd = pending[-1]
+            entry = _next_entry(dir_fd)
+            if entry is None:
+                try:
+                    os.rmdir(dir_name, dir_fd=holder_fd)
+                except PermissionError:
+                    _make_writable(holder_fd, dir_name)
+                    os.rmdir(dir_name, dir_fd=holder_fd)
+                os.close(dir_fd)
+                pending.pop()
                 continue
             try:
-                _rmtree_fd(child)
-                os.rmdir(name, dir_fd=dir_fd)
-            finally:
-                os.close(child)
-        else:
-            os.unlink(name, dir_fd=dir_fd)
+                _remove_entry(dir_fd, entry, pending)
+            except PermissionError:
+                # The router owns this directory, so a read-only one is made writable and tried again.
+                _make_writable(holder_fd, dir_name)
+    finally:
+        for _, _, fd in pending:
+            os.close(fd)
+
+
+def _next_entry(dir_fd: int) -> str | None:
+    """Return an entry of the directory open as ``dir_fd`` that still exists, or None when it is empty."""
+    for entry in os.listdir(dir_fd):
+        try:
+            os.stat(entry, dir_fd=dir_fd, follow_symlinks=False)
+        except FileNotFoundError:
+            continue
+        return entry
+    return None
+
+
+def _remove_entry(dir_fd: int, entry: str, pending: list[tuple[int, str, int]]) -> None:
+    """Remove one entry of the directory open as ``dir_fd``; a subdirectory is queued on ``pending`` to empty next."""
+    try:
+        info = os.stat(entry, dir_fd=dir_fd, follow_symlinks=False)
+    except FileNotFoundError:
+        return  # removed by something else meanwhile
+    if not stat.S_ISDIR(info.st_mode):
+        try:
+            os.unlink(entry, dir_fd=dir_fd)
+        except FileNotFoundError:
+            pass
+        return
+    try:
+        child_fd = os.open(entry, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=dir_fd)
+    except FileNotFoundError:
+        return  # it vanished between the stat and the open
+    except OSError:
+        # Nothing else can go wrong opening a directory that was just seen to be one, other than
+        # it having changed under us, so there is nothing to descend into.
+        return
+    pending.append((dir_fd, entry, child_fd))
+
+
+def _make_writable(holder_fd: int, name: str) -> None:
+    """Give the router write access to a log directory it owns, so its contents can be removed.
+
+    A directory without write permission for the router can be opened but not emptied.  The
+    mode is changed through the holding directory's descriptor and not followed if ``name``
+    is a link, which the walk never expects it to be.
+    """
+    os.chmod(name, stat.S_IRWXU, dir_fd=holder_fd, follow_symlinks=False)
 
 
 def deprovision_temp_data(app_name: str, temp_data_dir: str) -> None:

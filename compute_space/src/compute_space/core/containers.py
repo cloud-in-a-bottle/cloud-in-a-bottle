@@ -18,6 +18,7 @@ via ``--add-host`` so existing Dockerfiles keep resolving.
 
 from __future__ import annotations
 
+import ctypes
 import json
 import os
 import re
@@ -186,6 +187,31 @@ def _log_directory(log_file: str, *, create: bool = False) -> Iterator[int]:
         yield fd
     finally:
         os.close(fd)
+
+
+def rename_log_dir(parent_fd: int, old_name: str, new_name: str) -> None:
+    """Rename a log directory inside the directory open as ``parent_fd``, unless ``new_name`` exists.
+
+    This is a single step that either renames or finds the new name taken, so there is no gap
+    between checking for the new name and using it.  ``os.rename`` would instead silently
+    replace an empty directory that appeared under the new name in between.
+    """
+    result = _libc.renameat2(
+        ctypes.c_int(parent_fd),
+        old_name.encode(),
+        ctypes.c_int(parent_fd),
+        new_name.encode(),
+        ctypes.c_uint(_RENAME_NOREPLACE),
+    )
+    if result != 0:
+        errno_ = ctypes.get_errno()
+        raise OSError(errno_, os.strerror(errno_), new_name)
+
+
+_RENAME_NOREPLACE = 1
+_libc = ctypes.CDLL(None, use_errno=True)
+if not hasattr(_libc, "renameat2"):
+    raise ImportError("renameat2 is required to rename a log directory without replacing an existing one")
 
 
 @contextmanager

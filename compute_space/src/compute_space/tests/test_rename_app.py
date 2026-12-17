@@ -274,6 +274,37 @@ def test_rename_rollback_on_archive_failure(cfg_factory: Any) -> None:
     assert [(r[0], r[1]) for r in rows] == [("old-name", "running")], rows
 
 
+def test_rename_rolls_the_log_directory_back_when_a_later_tier_fails(cfg_factory: Any) -> None:
+    cfg = cfg_factory(20224)
+    app_id = _seed_app_row(cfg.db_path, "old-name", status="running")
+    _make_per_app_dirs(cfg, "old-name", ["app_data", "app_temp_data", "app_archive"])
+    old_logs = Path(cfg.temporary_data_dir) / "app_logs" / "old-name"
+    old_logs.mkdir(parents=True)
+    (old_logs / "docker.log").write_text("router build log\n")
+    real_rename = os.rename
+    archive_root = os.path.realpath(str(_archive_parent(cfg)))
+
+    def flaky_rename(src: str, dst: str) -> None:
+        if os.path.realpath(os.path.dirname(src)) == archive_root:
+            raise OSError(28, "simulated transient mount failure")
+        real_rename(src, dst)
+
+    cookies = auth_cookie(cfg)
+    with (
+        mock.patch("os.rename", side_effect=flaky_rename),
+        mock.patch.object(apps_routes, "stop_app_process"),
+        mock.patch.object(apps_routes.archive_backend, "is_archive_dir_healthy", return_value=True),
+        _client(cfg) as client,
+    ):
+        client.cookies.update(cookies)
+        resp = client.post(f"/rename_app/{app_id}", json={"name": "new-name"})
+
+    assert resp.status_code == 500, resp.json()
+    logs_parent = Path(cfg.temporary_data_dir) / "app_logs"
+    assert (old_logs / "docker.log").read_text() == "router build log\n"
+    assert not (logs_parent / "new-name").exists()
+
+
 def test_rename_refuses_archive_using_app_when_archive_unhealthy(cfg_factory: Any) -> None:
     """An app with app_archive=true cannot be renamed while the JuiceFS
     mount is transiently dead — would orphan the archive subdir under

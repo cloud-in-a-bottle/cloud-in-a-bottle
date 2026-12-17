@@ -1,12 +1,14 @@
 import os
 import sqlite3
 import subprocess
+import sys
 import uuid
 from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 
+import compute_space.core.data as data_mod
 from compute_space.config import DefaultConfig
 from compute_space.core.app_checkouts import app_checkout_dir
 from compute_space.core.apps import move_clone_to_app_checkout_dir
@@ -80,10 +82,11 @@ def test_deprovision_never_deletes_through_a_symlinked_log_path(
     config = DefaultConfig(data_root_dir=str(tmp_path))
     config.make_all_dirs()
     temp_root = Path(config.temporary_data_dir)
-    # A directory outside the router's data that a symlink could lead the deletion to.
+    # Outside the router's data. A remover that followed the symlink would land on
+    # elsewhere/myapp whichever component the symlink is on, so that is where the file is.
     elsewhere = tmp_path / "elsewhere"
-    elsewhere.mkdir()
-    (elsewhere / "keep.txt").write_text("keep")
+    (elsewhere / "myapp").mkdir(parents=True)
+    (elsewhere / "myapp" / "keep.txt").write_text("keep")
     log_parent = temp_root / "app_logs"
     log_parent.mkdir(exist_ok=True)
     if symlink_on == "app_logs":
@@ -93,8 +96,59 @@ def test_deprovision_never_deletes_through_a_symlinked_log_path(
 
     deprovision_temp_data("myapp", config.temporary_data_dir)
 
-    assert (elsewhere / "keep.txt").read_text() == "keep"
+    assert (elsewhere / "myapp" / "keep.txt").read_text() == "keep"
     assert not (temp_root / "app_temp_data" / "myapp").exists()
+
+
+def test_deprovision_removes_the_pinned_log_directory_when_its_path_is_swapped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = DefaultConfig(data_root_dir=str(tmp_path))
+    config.make_all_dirs()
+    temp_root = Path(config.temporary_data_dir)
+    log_parent = temp_root / "app_logs"
+    (log_parent / "myapp").mkdir(parents=True)
+    (log_parent / "myapp" / "docker.log").write_text("log")
+    elsewhere = tmp_path / "elsewhere"
+    (elsewhere / "myapp").mkdir(parents=True)
+    (elsewhere / "myapp" / "keep.txt").write_text("keep")
+
+    # Swap the log parent for a symlink to elsewhere at the moment the app's log directory
+    # is opened: the log parent is pinned by then, and nothing below it has been removed yet.
+    real_open = os.open
+    swapped = False
+
+    def swapping_open(path: str, flags: int, *args: object, **kwargs: object) -> int:
+        nonlocal swapped
+        fd = real_open(path, flags, *args, **kwargs)
+        if path == "myapp" and kwargs.get("dir_fd") is not None and not swapped:
+            swapped = True
+            os.rename(log_parent, temp_root / "app_logs-moved")
+            log_parent.symlink_to(elsewhere, target_is_directory=True)
+        return fd
+
+    monkeypatch.setattr(data_mod.os, "open", swapping_open)
+    deprovision_temp_data("myapp", config.temporary_data_dir)
+
+    assert swapped, "the test never reached the app's log directory"
+    assert not (temp_root / "app_logs-moved" / "myapp").exists()
+    assert (elsewhere / "myapp" / "keep.txt").read_text() == "keep"
+
+
+def test_deprovision_removes_a_log_directory_deeper_than_the_recursion_limit(tmp_path: Path) -> None:
+    config = DefaultConfig(data_root_dir=str(tmp_path))
+    config.make_all_dirs()
+    log_dir = Path(config.temporary_data_dir) / "app_logs" / "myapp"
+    log_dir.mkdir(parents=True)
+    deep = log_dir
+    for _ in range(sys.getrecursionlimit() + 100):
+        deep = deep / "d"
+        deep.mkdir()
+    (deep / "docker.log").write_text("log")
+
+    deprovision_temp_data("myapp", config.temporary_data_dir)
+
+    assert not log_dir.exists()
 
 
 def test_deprovision_unlinks_a_symlink_inside_the_log_directory(tmp_path: Path) -> None:
