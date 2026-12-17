@@ -515,6 +515,49 @@ def test_build_log_rejects_symlink_parent(tmp_path: Path) -> None:
     assert not (outside / "app").exists()
 
 
+def test_log_operations_do_not_leak_descriptors(tmp_path: Path) -> None:
+    # Each operation opens the log directory one component at a time. A count taken once
+    # before and after many operations would not notice a slow leak, so this repeats them.
+    log_dir = tmp_path / "app_logs" / "app"
+    log_dir.mkdir(parents=True)
+    log = str(log_dir / "docker.log")
+    (tmp_path / "elsewhere").mkdir()
+    (tmp_path / "link").symlink_to(tmp_path / "elsewhere", target_is_directory=True)
+
+    def open_descriptors() -> int:
+        return len(os.listdir("/proc/self/fd"))
+
+    before = open_descriptors()
+    for i in range(20):
+        containers.append_text_log(log, "output\n")
+        os.close(containers.open_read_log(log))
+        containers.archive_old_log(log, ts=f"2026010{i % 10}_000000")
+        # Paths that are refused or missing exercise the ways a walk can stop early.
+        for refused in (str(tmp_path / "link" / "docker.log"), "/no/such/app_logs/app/docker.log"):
+            with pytest.raises(OSError):
+                containers.open_read_log(refused)
+
+    assert open_descriptors() == before
+
+
+def test_log_directory_is_reachable_through_an_ancestor_that_cannot_be_listed(tmp_path: Path) -> None:
+    # Only the last directory has to be readable. The ones above it are passed through, and
+    # passing through a directory by path needs no permission to list it.
+    private = tmp_path / "private"
+    (private / "instance").mkdir(parents=True)
+    private.chmod(0o711)
+    log = str(private / "instance" / "app_logs" / "app" / "docker.log")
+
+    containers.append_text_log(log, "first\n")
+    containers.append_text_log(log, "second\n")
+
+    fd = containers.open_read_log(log)
+    try:
+        assert os.read(fd, 100) == b"first\nsecond\n"
+    finally:
+        os.close(fd)
+
+
 def test_log_path_with_dot_dot_is_refused_rather_than_resolved_by_text(tmp_path: Path) -> None:
     (tmp_path / "real").mkdir()
     (tmp_path / "link").symlink_to("real", target_is_directory=True)
