@@ -76,6 +76,127 @@ def test_retry_after_rename_before_db_commit(
     assert (destination / "source.txt").read_text() == "installed source"
 
 
+def _make_repository(checkout: Path) -> None:
+    """Turn the fixture's plain directory into a committed repository with a remote."""
+    git = ["git", "-C", str(checkout), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+    for args in (("init", "-q", "-b", "main"), ("add", "-A"), ("commit", "-qm", "initial")):
+        subprocess.run([*git, *args], check=True, capture_output=True)
+    subprocess.run(
+        [*git, "remote", "add", "origin", "https://example.invalid/notes.git"], check=True, capture_output=True
+    )
+
+
+def _local_config(repo: Path) -> dict[str, str]:
+    result = subprocess.run(
+        ["git", "-C", str(repo), "config", "--local", "--list"], check=True, capture_output=True, text=True
+    )
+    return dict(entry.partition("=")[::2] for entry in result.stdout.splitlines())
+
+
+def test_migration_removes_executable_config_from_moved_checkout(
+    checkout_layout: tuple[Path, Path, Path, Path], tmp_path: Path
+) -> None:
+    """A checkout was writable by apps before the move, so command-executing settings are removed as it moves."""
+    db_path, root, source, destination = checkout_layout
+    _make_repository(source)
+    payload = tmp_path / "payload"
+    planted = {
+        "core.fsmonitor": str(payload),
+        "core.sshCommand": str(payload),
+        "diff.external": str(payload),
+        "filter.dr.clean": str(payload),
+        "remote.origin.uploadpack": str(payload),
+        "alias.x": f"!{payload}",
+        "submodule.x.update": f"!{payload}",
+    }
+    for key, value in planted.items():
+        subprocess.run(["git", "-C", str(source), "config", "--local", key, value], check=True, capture_output=True)
+
+    migration.migrate(db_path, root)
+
+    config = _local_config(destination)
+    assert not set(planted) & set(config), set(planted) & set(config)
+    # The same keys with harmless values are kept: only the command form is removed.
+    subprocess.run(
+        ["git", "-C", str(destination), "config", "--local", "submodule.x.update", "checkout"],
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(destination), "config", "--local", "alias.x", "status"], check=True, capture_output=True
+    )
+    migration.migrate(db_path, root)
+    config = _local_config(destination)
+    assert config["submodule.x.update"] == "checkout"
+    assert config["alias.x"] == "status"
+
+
+def test_migration_keeps_every_setting_a_real_checkout_has(
+    checkout_layout: tuple[Path, Path, Path, Path], stopped_containers: Mock
+) -> None:
+    """The full local config of a stock checkout survives unchanged.
+
+    This is the config of a default app as provisioned, so it is the shape the router relies on.
+    """
+    db_path, root, source, destination = checkout_layout
+    _make_repository(source)
+    for key, value in (
+        ("core.repositoryformatversion", "0"),
+        ("core.filemode", "true"),
+        ("core.bare", "false"),
+        ("core.logallrefupdates", "true"),
+        ("submodule.active", "."),
+        ("remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"),
+        ("branch.main.remote", "origin"),
+        ("branch.main.merge", "refs/heads/main"),
+    ):
+        subprocess.run(["git", "-C", str(source), "config", "--local", key, value], check=True, capture_output=True)
+    before = _local_config(source)
+
+    migration.migrate(db_path, root)
+
+    assert _local_config(destination) == before
+
+
+def test_command_values_are_removed_wherever_they_appear(
+    checkout_layout: tuple[Path, Path, Path, Path], stopped_containers: Mock
+) -> None:
+    """A value that is a shell command is dropped even under a key that otherwise holds data."""
+    db_path, root, source, destination = checkout_layout
+    _make_repository(source)
+    for key, value in (("submodule.x.update", "!true"), ("submodule.y.update", "checkout")):
+        subprocess.run(["git", "-C", str(source), "config", "--local", key, value], check=True, capture_output=True)
+
+    migration.migrate(db_path, root)
+
+    config = _local_config(destination)
+    assert "submodule.x.update" not in config
+    assert config["submodule.y.update"] == "checkout"
+
+
+def test_retry_after_move_still_removes_executable_config(
+    checkout_layout: tuple[Path, Path, Path, Path], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A move that completed before an interruption is sanitized on the retry."""
+    db_path, root, source, destination = checkout_layout
+    _make_repository(source)
+    payload = str(tmp_path / "payload")
+    subprocess.run(
+        ["git", "-C", str(source), "config", "--local", "core.fsmonitor", payload], check=True, capture_output=True
+    )
+    with monkeypatch.context() as interrupted:
+        # Fail after the move: fsync runs on the moved directory.
+        interrupted.setattr(migration, "_reset_local_config", lambda _path: None)
+        interrupted.setattr(os, "fsync", Mock(side_effect=OSError("interrupted")))
+        with pytest.raises(OSError, match="interrupted"):
+            migration.migrate(db_path, root)
+    assert destination.is_dir() and _local_config(destination)["core.fsmonitor"] == payload
+
+    migration.migrate(db_path, root)
+
+    assert "core.fsmonitor" not in _local_config(destination)
+
+
 def test_missing_checkout_still_gets_current_path(checkout_layout: tuple[Path, Path, Path, Path]) -> None:
     db_path, root, source, destination = checkout_layout
     (source / "source.txt").unlink()
