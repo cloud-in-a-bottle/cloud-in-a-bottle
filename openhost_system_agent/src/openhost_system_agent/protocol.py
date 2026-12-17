@@ -45,6 +45,12 @@ class RemoteInfo:
 
 
 @attr.s(auto_attribs=True, frozen=True)
+class FirewallPorts:
+    # App ports let through the host firewall, besides the instance's own services.
+    ports: list[int]
+
+
+@attr.s(auto_attribs=True, frozen=True)
 class SwapStatus:
     # On-disk size of the managed swap file (the configured size, which survives
     # a swapoff). 0 when no swap file is present.
