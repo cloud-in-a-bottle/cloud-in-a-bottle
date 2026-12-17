@@ -31,8 +31,6 @@ Each app has two router-owned log files under `<data dir>/temporary_data/app_log
 
 On each reload the build log is archived with a timestamp suffix (`docker.log.20240101_120000`); the last 5 are kept. Everything is deleted when the app is removed.
 
-Instances upgraded from an earlier release start with empty app logs, which fill in again on each app's next reload.
-
 App output does not go to journald.
 
 ## Other services
