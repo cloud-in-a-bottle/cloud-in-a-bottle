@@ -1,3 +1,4 @@
+import errno
 import os
 import sqlite3
 import subprocess
@@ -147,18 +148,31 @@ def test_deprovision_gives_up_on_an_unreadable_log_subdirectory_without_hanging(
     locked.mkdir(parents=True)
     (locked / "docker.log").write_text("log")
     log_dir.joinpath("docker.log").write_text("log")
-    locked.chmod(0o000)
-    # No privilege to fall back to in a test, so the removal has nothing else to try.
+    # Make opening the subdirectory fail whatever user the tests run as (root can read a
+    # mode-000 directory), by refusing that one open.
+    real_open = os.open
+
+    def refusing_open(path: str, flags: int, *args: object, **kwargs: object) -> int:
+        if path == "locked" and kwargs.get("dir_fd") is not None:
+            raise PermissionError(errno.EACCES, "Permission denied", "locked")
+        return real_open(path, flags, *args, **kwargs)
+
+    # The removal must not run a privileged fallback either: it would be given a path
+    # through a descriptor of this process, which another process cannot see.
+    sudo_runs: list[list[str]] = []
     monkey = pytest.MonkeyPatch()
-    monkey.setattr(data_mod.subprocess, "run", Mock(side_effect=FileNotFoundError("sudo")))
+    monkey.setattr(data_mod.os, "open", refusing_open)
+    monkey.setattr(data_mod.subprocess, "run", lambda cmd, **_: sudo_runs.append(list(cmd)) or Mock(returncode=0))
     try:
         deprovision_temp_data("myapp", config.temporary_data_dir)
     finally:
         monkey.undo()
-        locked.chmod(0o700)
 
-    # It reports the directory rather than retrying it forever, and nothing is invented as removed.
+    # It gives up on the directory rather than retrying it forever, and it neither
+    # pretends the fallback could remove it nor leaves the rest of the cleanup undone.
     assert locked.is_dir()
+    assert not sudo_runs
+    assert not (Path(config.temporary_data_dir) / "app_temp_data" / "myapp").exists()
 
 
 def test_deprovision_removes_a_log_directory_deeper_than_the_recursion_limit(tmp_path: Path) -> None:

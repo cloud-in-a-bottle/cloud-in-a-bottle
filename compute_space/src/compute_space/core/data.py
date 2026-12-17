@@ -17,7 +17,7 @@ from compute_space.core.logging import logger
 from compute_space.core.manifest import AppManifest
 
 
-def rmtree_with_sudo_fallback(path: str, *, raise_on_failure: bool = False) -> None:
+def rmtree_with_sudo_fallback(path: str, *, raise_on_failure: bool = False, allow_sudo_fallback: bool = True) -> None:
     """Remove a directory tree, falling back to ``sudo -n rm -rf``.
 
     The fast path is ``shutil.rmtree`` with an onexc hook that chmods
@@ -27,6 +27,11 @@ def rmtree_with_sudo_fallback(path: str, *, raise_on_failure: bool = False) -> N
     With ``raise_on_failure=False`` both stages log and swallow errors
     so cleanup failures can't block the deprovision flow.  With
     ``raise_on_failure=True`` the error re-raises.
+
+    ``allow_sudo_fallback=False`` leaves out the fallback, for a ``path``
+    that only means something to this process (such as one through an
+    open descriptor): the fallback runs in another process that cannot
+    see it, and ``rm -f`` would report success over a path it never found.
     """
     if not os.path.exists(path):
         return
@@ -54,6 +59,11 @@ def rmtree_with_sudo_fallback(path: str, *, raise_on_failure: bool = False) -> N
         shutil.rmtree(path, onexc=_make_writable_and_retry)
         return
     except OSError as rmtree_err:
+        if not allow_sudo_fallback:
+            if raise_on_failure:
+                raise
+            logger.warning("Could not remove data dir {}: {}", path, rmtree_err)
+            return
         logger.warning(
             "rmtree failed on {} ({}), falling back to sudo rm -rf",
             path,
@@ -203,13 +213,20 @@ def remove_router_log_dir(log_dir: str) -> None:
     directory is resolved again.  A symlink in place of the app's directory is refused
     rather than followed, so nothing outside the log parent can be removed.  A missing
     directory is not an error.
+
+    There is no privileged fallback here, because a path through a descriptor means
+    nothing to another process.  Something the router cannot remove itself is reported
+    and left in place rather than assumed removed.
     """
     parent, name = os.path.split(log_dir)
     try:
         with log_dir_fd(parent) as parent_fd:
             if _is_symlink_at(parent_fd, name):
                 raise OSError(f"Refusing to remove {log_dir}: it is a symlink")
-            rmtree_with_sudo_fallback(os.path.join(f"/proc/self/fd/{parent_fd}", name))
+            rmtree_with_sudo_fallback(
+                os.path.join(f"/proc/self/fd/{parent_fd}", name),
+                allow_sudo_fallback=False,  # the pinned path means nothing to another process
+            )
     except FileNotFoundError:
         return  # the parent or the app's directory is already gone
     except OSError as e:
