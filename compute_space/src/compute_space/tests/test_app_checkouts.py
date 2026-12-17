@@ -16,6 +16,7 @@ from compute_space.core.app_checkouts import app_checkout_dir
 from compute_space.core.apps import move_clone_to_app_checkout_dir
 from compute_space.core.containers import app_container_name
 from compute_space.core.containers import build_image
+from compute_space.core.containers import get_docker_logs
 from compute_space.core.containers import run_container
 from compute_space.core.containers import stop_container
 from compute_space.core.data import deprovision_data
@@ -198,6 +199,25 @@ def test_deprovision_unlinks_a_symlink_inside_a_read_only_log_subdirectory(tmp_p
     assert stat.S_IMODE(router_log.stat().st_mode) == 0o600
     assert router_log.read_text() == "router log"
     assert not log_dir.exists()
+
+
+def test_deprovision_and_log_reading_work_with_a_dot_dot_in_the_configured_data_root(tmp_path: Path) -> None:
+    (tmp_path / "work").mkdir()
+    # A data root an operator wrote with a ".." in it resolves to the same directory.
+    config = DefaultConfig(data_root_dir=str(tmp_path / "work" / ".."))
+    config.make_all_dirs()
+    root = Path(config.temporary_data_dir)
+    for sub in ("app_temp_data/demo", "app_logs/demo", "app_checkouts/demo"):
+        (root / sub).mkdir(parents=True, exist_ok=True)
+        (root / sub / "docker.log").write_text("build output")
+
+    assert get_docker_logs("demo", config.temporary_data_dir) == "build output"
+    deprovision_temp_data("demo", config.temporary_data_dir)
+
+    # Every part of the app is removed, rather than the removal stopping partway through.
+    assert not (root / "app_logs" / "demo").exists()
+    assert not (root / "app_checkouts" / "demo").exists()
+    assert not (root / "app_temp_data" / "demo").exists()
 
 
 def test_deprovision_removes_a_log_directory_deeper_than_the_recursion_limit(tmp_path: Path) -> None:

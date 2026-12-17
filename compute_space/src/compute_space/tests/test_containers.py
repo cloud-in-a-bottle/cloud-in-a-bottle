@@ -515,6 +515,18 @@ def test_build_log_rejects_symlink_parent(tmp_path: Path) -> None:
     assert not (outside / "app").exists()
 
 
+def test_log_path_with_dot_dot_resolves_inside_the_tree_without_following_a_symlink(tmp_path: Path) -> None:
+    (tmp_path / "real").mkdir()
+    (tmp_path / "link").symlink_to("real", target_is_directory=True)
+
+    # ".." is collapsed as text, so the symlinked component leaves the path before the walk
+    # starts: nothing follows it, and the result stays inside the tree.
+    containers.append_text_log(str(tmp_path / "link" / ".." / "app_logs" / "app" / "docker.log"), "output\n")
+
+    assert (tmp_path / "app_logs" / "app" / "docker.log").read_text() == "output\n"
+    assert list((tmp_path / "real").iterdir()) == []
+
+
 def test_build_log_write_stays_in_open_directory_when_path_is_swapped(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
