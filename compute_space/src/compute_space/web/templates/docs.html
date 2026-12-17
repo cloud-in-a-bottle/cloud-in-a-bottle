@@ -1,0 +1,57 @@
+{#- One page of the manual: the SUMMARY.md contents beside the rendered markdown. The route renders the markdown
+    body; everything around it is the same shell as every other page. -#}
+{% extends "layout.html" %}
+{% block title_suffix %} - {{ page_title }} - Manual{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="{{ static_url('css/docs.css') }}">
+<script src="{{ static_url('js/docs.js') }}" defer></script>
+{% endblock %}
+
+{% block content %}
+{% from "_components/section.html" import section_head %}
+{#- The copy controls swap between these two glyphs. Inline symbols rather than icon files because the glyph takes
+    the link's colour, which an <img> cannot. -#}
+<svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-copy" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"
+          stroke-linecap="round" stroke-linejoin="round">
+    <rect x="6" y="6" width="8" height="8" rx="1.5"></rect>
+    <path d="M10 6V3.5A1.5 1.5 0 0 0 8.5 2h-5A1.5 1.5 0 0 0 2 3.5v5A1.5 1.5 0 0 0 3.5 10H6"></path>
+  </symbol>
+  <symbol id="i-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"
+          stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3 8.5 6.5 12 13 4.5"></path>
+  </symbol>
+</svg>
+
+{% call section_head("Manual") %}{{ manual_copy_button | safe }}{% endcall %}
+{#- On a phone the tree and the page take turns: /docs/ shows the tree as the index, and every page shows only
+    its body, with the browser's back button as the way to the tree. -#}
+<div class="docs{% if is_index %} docs--index{% endif %}">
+  <nav class="docs-nav" aria-label="Manual contents">
+    {#- The phone index is a page, so it gets a page title; beside a page the list needs none. -#}
+    <h1 class="docs-nav__heading">Contents</h1>
+    {% for section in sections %}
+    <div class="docs-nav__section">
+      {% if section.title %}<h2 class="section-label">{{ section.title }}</h2>{% endif %}
+      <ul class="docs-nav__list">
+        {% for link in section.links %}
+        <li><a class="docs-nav__link" href="/docs/{{ link.slug }}"
+               {%- if link.slug == current_slug %} aria-current="page"{% endif %}>{{ link.title }}</a></li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endfor %}
+  </nav>
+
+  <main class="docs-page panel">
+    {{ content_html | safe }}
+    {% if prev_link or next_link %}
+    <nav class="docs-pager" aria-label="Previous and next page">
+      <div>{% if prev_link %}&larr; <a href="/docs/{{ prev_link.slug }}">{{ prev_link.title }}</a>{% endif %}</div>
+      <div>{% if next_link %}<a href="/docs/{{ next_link.slug }}">{{ next_link.title }}</a> &rarr;{% endif %}</div>
+    </nav>
+    {% endif %}
+  </main>
+</div>
+{% endblock %}
