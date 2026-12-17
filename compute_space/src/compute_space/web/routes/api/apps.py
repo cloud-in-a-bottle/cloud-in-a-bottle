@@ -1064,11 +1064,13 @@ def _rename_app_storage_dirs(config: Config, old_name: str, new_name: str, archi
     for parent in rename_parents[:2]:
         if not os.path.isdir(parent):
             return f"Storage parent {parent!r} is not a directory; refusing to rename so per-app data isn't orphaned."
-    # Older installations have no app_logs yet. Never traverse a symlink here.
+    # Older installations have no app_logs yet. Its parent is walked one component at a time so
+    # a symlink at any level above it makes the rename fail rather than redirect it.
     log_parent = rename_parents[-1]
-    if os.path.islink(log_parent):
-        return f"Log parent {log_parent!r} is a symlink."
-    os.makedirs(log_parent, mode=0o700, exist_ok=True)
+    try:
+        ensure_log_dir(os.path.join(log_parent, old_name, "docker.log"))
+    except (OSError, ValueError) as e:
+        return f"Could not open log parent {log_parent!r} as a directory: {e}"
     checkout_parent = os.path.dirname(app_checkout_dir(config.temporary_data_dir, old_name))
     if os.path.islink(checkout_parent):
         return f"Checkout parent {checkout_parent!r} is a symlink."

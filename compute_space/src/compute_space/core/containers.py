@@ -24,8 +24,11 @@ import re
 import sqlite3
 import stat
 import subprocess
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC
 from datetime import datetime
+from pathlib import Path
 from typing import NoReturn
 from typing import TextIO
 
@@ -154,24 +157,63 @@ def app_log_dir(app_name: str, temp_data_dir: str) -> str:
 
 
 def ensure_log_dir(log_file: str) -> None:
-    log_dir = os.path.dirname(log_file)
-    parent = os.path.dirname(log_dir)
-    os.makedirs(parent, mode=0o700, exist_ok=True)
-    if not stat.S_ISDIR(os.lstat(parent).st_mode):
-        raise OSError(f"Refusing non-directory log path: {parent}")
-    os.makedirs(log_dir, mode=0o700, exist_ok=True)
-    if not stat.S_ISDIR(os.lstat(log_dir).st_mode):
-        raise OSError(f"Refusing non-directory log path: {log_dir}")
+    with _log_directory(log_file, create=True):
+        pass
+
+
+@contextmanager
+def _log_directory(log_file: str, *, create: bool = False) -> Iterator[int]:
+    """Walk one component at a time so a directory swap cannot redirect a later open."""
+    directory = Path(log_file).parent
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    fd = os.open(directory.anchor or ".", flags)
+    try:
+        for part in directory.parts[bool(directory.anchor) :]:
+            if part == "..":
+                raise ValueError("Log paths cannot contain '..'")
+            try:
+                child = os.open(part, flags, dir_fd=fd)
+            except FileNotFoundError:
+                if not create:
+                    raise
+                try:
+                    os.mkdir(part, mode=0o700, dir_fd=fd)
+                except FileExistsError:
+                    pass  # Concurrent creation; the open below still checks the type.
+                child = os.open(part, flags, dir_fd=fd)
+            os.close(fd)
+            fd = child
+        yield fd
+    finally:
+        os.close(fd)
 
 
 def open_text_log(log_file: str) -> TextIO:
     """Open a router log for append without following symlinks or blocking on a FIFO."""
-    ensure_log_dir(log_file)
-    fd = os.open(log_file, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    with _log_directory(log_file, create=True) as log_fd:
+        fd = os.open(
+            os.path.basename(log_file),
+            os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK,
+            0o600,
+            dir_fd=log_fd,
+        )
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise OSError(f"Refusing non-regular log file: {log_file}")
         return os.fdopen(fd, "a")
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def open_read_log(log_file: str) -> int:
+    """Return a regular log fd anchored to its router-owned directory, never a symlink."""
+    with _log_directory(log_file) as log_fd:
+        fd = os.open(os.path.basename(log_file), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=log_fd)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError(f"Refusing non-regular log file: {log_file}")
+        return fd
     except BaseException:
         os.close(fd)
         raise
@@ -193,7 +235,8 @@ _MAX_LOG_FILES = 5
 def log_timestamp(log_file: str) -> str | None:
     """Return a timestamp string from a log file's mtime, or None if the file is absent/empty."""
     try:
-        info = os.lstat(log_file)
+        with _log_directory(log_file) as log_fd:
+            info = os.stat(os.path.basename(log_file), dir_fd=log_fd, follow_symlinks=False)
     except FileNotFoundError:
         return None
     if not stat.S_ISREG(info.st_mode):
@@ -209,18 +252,23 @@ def archive_old_log(log_file: str, ts: str | None = None) -> None:
     ts is used as the suffix when provided (so multiple files from the same
     session share a timestamp).  Falls back to the file's own mtime.
     """
-    if log_timestamp(log_file) is None:
+    try:
+        with _log_directory(log_file) as log_fd:
+            name = os.path.basename(log_file)
+            info = os.stat(name, dir_fd=log_fd, follow_symlinks=False)
+            if not stat.S_ISREG(info.st_mode):
+                raise OSError(f"Refusing non-regular log file: {log_file}")
+            if info.st_size == 0:
+                return
+            if ts is None:
+                ts = datetime.fromtimestamp(info.st_mtime, tz=UTC).strftime("%Y%m%d_%H%M%S")
+            os.rename(name, f"{name}.{ts}", src_dir_fd=log_fd, dst_dir_fd=log_fd)
+            archived = sorted(f for f in os.listdir(log_fd) if f.startswith(name + "."))
+            for old in archived[:-_MAX_LOG_FILES]:
+                if stat.S_ISREG(os.stat(old, dir_fd=log_fd, follow_symlinks=False).st_mode):
+                    os.unlink(old, dir_fd=log_fd)
+    except FileNotFoundError:
         return
-    if ts is None:
-        ts = log_timestamp(log_file)
-    os.rename(log_file, f"{log_file}.{ts}")
-    log_dir = os.path.dirname(log_file)
-    base = os.path.basename(log_file) + "."
-    archived = sorted(f for f in os.listdir(log_dir) if f.startswith(base))
-    for old in archived[:-_MAX_LOG_FILES]:
-        old_path = os.path.join(log_dir, old)
-        if stat.S_ISREG(os.lstat(old_path).st_mode):
-            os.remove(old_path)
 
 
 def _is_build_cache_corrupt(output: str) -> bool:
@@ -436,11 +484,14 @@ def run_container(
     # max-file is not supported by podman's k8s-file driver; archiving is
     # handled by the reload route before run_container is called.
     # max-size=1mb is kept as a safety net against unbounded growth between reloads.
+    # Podman opens ``path`` by name when the container starts, not through an fd, so
+    # this check cannot close the window between it and the container's first write.
+    # It makes sure the file is a regular one the router created, and the directory
+    # is router-owned, so only the router can replace it afterwards.
     container_log_file = os.path.join(app_log_dir(app_name, temp_data_dir), "container.log")
     os.makedirs(app_temp_dir, exist_ok=True)
-    ensure_log_dir(container_log_file)
-    if os.path.lexists(container_log_file) and not stat.S_ISREG(os.lstat(container_log_file).st_mode):
-        raise OSError(f"Refusing non-regular log file: {container_log_file}")
+    with open_text_log(container_log_file):
+        pass
 
     cmd.extend(
         [
@@ -856,15 +907,13 @@ def get_docker_logs(
     parts = []
 
     log_file = app_build_log_path(app_name, temp_data_dir)
-    if os.path.lexists(log_file):
-        try:
-            fd = os.open(log_file, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-            with os.fdopen(fd) as f:
-                if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
-                    raise OSError(f"Refusing non-regular log file: {log_file}")
-                parts.append(f.read())
-        except OSError as e:
-            logger.warning("Could not read build log {}: {}", log_file, e)
+    try:
+        with os.fdopen(open_read_log(log_file)) as f:
+            parts.append(f.read())
+    except FileNotFoundError:
+        pass
+    except OSError as e:
+        logger.warning("Could not read build log {}: {}", log_file, e)
 
     if container_id:
         try:

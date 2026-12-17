@@ -19,10 +19,12 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import errno
 import os
 from collections.abc import AsyncIterator
 
 from compute_space.core.containers import _ANSI_RE
+from compute_space.core.containers import open_read_log
 from compute_space.core.process_stream import stream_process_lines
 from compute_space.db.connection import get_db
 
@@ -47,15 +49,16 @@ def _tail_argv(build_log_path: str, *, follow: bool) -> list[str]:
     return ["tail", "-c", str(_BUILD_TAIL_BYTES), *(["-f"] if follow else []), build_log_path]
 
 
-def _safe_build_log_exists(build_log_path: str) -> bool:
-    # The directory is router-owned. Avoid letting a pre-existing symlink
-    # redirect the dashboard's tail process to an unrelated host file.
-    return (
-        os.path.exists(build_log_path)
-        and not os.path.islink(build_log_path)
-        and not os.path.islink(os.path.dirname(build_log_path))
-        and not os.path.islink(os.path.dirname(os.path.dirname(build_log_path)))
-    )
+def _open_build_log(build_log_path: str) -> int | None:
+    """Pin the build log before tail starts; missing logs and symlinks are not tailed."""
+    try:
+        return open_read_log(build_log_path)
+    except FileNotFoundError:
+        return None
+    except OSError as e:
+        if e.errno in (errno.ELOOP, errno.ENOTDIR):
+            return None
+        raise
 
 
 async def _podman_follow(container_id: str, tail_lines: int) -> AsyncIterator[str]:
@@ -115,23 +118,30 @@ async def _follow_build_until_container(app_id: str, build_log_path: str) -> Asy
     lines until :func:`_next_build_line` reports ``_EOF`` — the tail ending, or a quiet
     interval in which the container has come up so we hand off to following it.
     """
-    while not _safe_build_log_exists(build_log_path):
+    fd = _open_build_log(build_log_path)
+    while fd is None:
         if not _still_building(app_id):
             return
         await asyncio.sleep(_BUILD_POLL_SECONDS)
+        fd = _open_build_log(build_log_path)
 
-    gen = stream_process_lines(_tail_argv(build_log_path, follow=True), merge_stderr=True, raise_on_error=True)
-    pending = asyncio.ensure_future(anext(gen, _EOF))
     try:
-        while (line := await _next_build_line(pending, app_id)) is not _EOF:
-            assert isinstance(line, bytes)
-            yield line.decode("utf-8", "replace").rstrip("\r")
-            pending = asyncio.ensure_future(anext(gen, _EOF))
+        gen = stream_process_lines(
+            _tail_argv(f"/dev/fd/{fd}", follow=True), merge_stderr=True, raise_on_error=True, pass_fds=(fd,)
+        )
+        pending = asyncio.ensure_future(anext(gen, _EOF))
+        try:
+            while (line := await _next_build_line(pending, app_id)) is not _EOF:
+                assert isinstance(line, bytes)
+                yield line.decode("utf-8", "replace").rstrip("\r")
+                pending = asyncio.ensure_future(anext(gen, _EOF))
+        finally:
+            pending.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await pending
+            await gen.aclose()
     finally:
-        pending.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await pending
-        await gen.aclose()
+        os.close(fd)
 
 
 async def stream_app_logs(app_id: str, build_log_path: str) -> AsyncIterator[str]:
@@ -150,11 +160,14 @@ async def stream_app_logs(app_id: str, build_log_path: str) -> AsyncIterator[str
     # Replay the build log's tail once if the live follow produced nothing — either the
     # app was already built, or the build ended before docker.log appeared and it only
     # landed just now. Guarded on ``emitted`` so a followed build isn't replayed twice.
-    if not emitted and _safe_build_log_exists(build_log_path):
-        async for raw in stream_process_lines(
-            _tail_argv(build_log_path, follow=False), merge_stderr=True, raise_on_error=True
-        ):
-            yield raw.decode("utf-8", "replace").rstrip("\r")
+    if not emitted and (fd := _open_build_log(build_log_path)) is not None:
+        try:
+            async for raw in stream_process_lines(
+                _tail_argv(f"/dev/fd/{fd}", follow=False), merge_stderr=True, raise_on_error=True, pass_fds=(fd,)
+            ):
+                yield raw.decode("utf-8", "replace").rstrip("\r")
+        finally:
+            os.close(fd)
 
     _, container_id = _get_state(app_id)
     if container_id:

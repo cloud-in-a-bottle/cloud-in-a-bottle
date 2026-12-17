@@ -514,6 +514,51 @@ def test_build_log_rejects_symlink_parent(tmp_path: Path) -> None:
     assert not (outside / "app").exists()
 
 
+def test_build_log_write_stays_in_open_directory_when_path_is_swapped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    log_dir = tmp_path / "app_logs" / "app"
+    log_dir.mkdir(parents=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    canary = outside / "docker.log"
+    canary.write_text("unchanged")
+    real_open = os.open
+
+    def swap_before_file_open(path, flags, *args, **kwargs):  # type: ignore[no-untyped-def]
+        if path == "docker.log" and kwargs.get("dir_fd") is not None:
+            monkeypatch.setattr(os, "open", real_open)
+            log_dir.rename(log_dir.with_name("moved"))
+            log_dir.symlink_to(outside, target_is_directory=True)
+        return real_open(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(os, "open", swap_before_file_open)
+    containers._append_log("app", str(tmp_path), "router output\n")
+
+    assert canary.read_text() == "unchanged"
+    assert (tmp_path / "app_logs" / "moved" / "docker.log").read_text() == "router output\n"
+
+
+def test_run_container_refuses_symlinked_container_log(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    canary = tmp_path / "canary"
+    canary.write_text("untouched")
+    manifest = _basic_manifest()
+
+    real_makedirs = os.makedirs
+
+    def plant_symlink(path, *args, **kwargs):  # type: ignore[no-untyped-def]
+        # The symlink lands after the log directory exists, as it would in a live swap.
+        log_dir = tmp_path / "temp" / "app_logs" / manifest.name
+        log_dir.mkdir(parents=True, exist_ok=True)
+        (log_dir / "container.log").symlink_to(canary)
+        return real_makedirs(path, *args, **kwargs)
+
+    monkeypatch.setattr(containers.os, "makedirs", plant_symlink)
+    with pytest.raises(OSError):
+        _run_and_capture(monkeypatch, manifest=manifest, tmp_path=tmp_path)
+    assert canary.read_text() == "untouched"
+
+
 def test_run_container_points_dns_at_gateway_for_pasta_apps(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
     # Pasta apps resolve via the container-facing CoreDNS view on the gateway so
     # `<app>.<zone>` hairpins to Caddy instead of looping in the container netns.

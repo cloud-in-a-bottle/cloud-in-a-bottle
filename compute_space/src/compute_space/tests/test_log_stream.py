@@ -38,7 +38,7 @@ def _fake_state(monkeypatch: pytest.MonkeyPatch, get: Callable[[], _State]) -> N
 
 def _fake_build_stream(monkeypatch: pytest.MonkeyPatch, lines: list[bytes]) -> None:
     async def fake_stream(
-        argv: list[str], *, merge_stderr: bool, raise_on_error: bool = False
+        argv: list[str], *, merge_stderr: bool, raise_on_error: bool = False, pass_fds: tuple[int, ...] = ()
     ) -> AsyncIterator[bytes]:
         for line in lines:
             yield line
@@ -108,8 +108,14 @@ def test_podman_follow_strips_ansi(monkeypatch: pytest.MonkeyPatch) -> None:
 # ─── build→container orchestration ────────────────────────────────────────────
 
 
+def _build_path(tmp_path: Path) -> Path:
+    path = tmp_path / "app_logs" / "app" / "docker.log"
+    path.parent.mkdir(parents=True)
+    return path
+
+
 def test_stream_app_logs_running_emits_build_then_container(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    build = tmp_path / "docker.log"
+    build = _build_path(tmp_path)
     build.write_text("present")  # must exist for the one-shot existence guard
     _fake_build_stream(monkeypatch, [b"build 1", b"build 2"])
     _fake_podman(monkeypatch, ["container a", "container b"])
@@ -132,7 +138,7 @@ def test_stream_app_logs_running_missing_build_log_shows_container_only(monkeypa
 def test_stream_app_logs_refuses_symlinked_build_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     canary = tmp_path / "private"
     canary.write_text("secret")
-    build = tmp_path / "docker.log"
+    build = _build_path(tmp_path)
     build.symlink_to(canary)
     _fake_state(monkeypatch, lambda: ("running", None))
 
@@ -167,7 +173,7 @@ def test_stream_app_logs_replays_build_log_that_lands_as_build_ends(
     # nothing; the file lands a moment later. The tail must still be replayed (the
     # replay is a standalone `if not emitted`, not an `elif`), else the viewer is
     # left with an empty pane.
-    build = tmp_path / "docker.log"
+    build = _build_path(tmp_path)
     build.write_text("late build output")
 
     async def empty_follow(app_id: str, build_log_path: str) -> AsyncIterator[str]:
@@ -186,7 +192,7 @@ def test_stream_app_logs_replays_build_log_that_lands_as_build_ends(
 
 def test_follow_build_streams_until_eof(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # While the build keeps going, every build line is yielded until the stream ends.
-    build = tmp_path / "docker.log"
+    build = _build_path(tmp_path)
     build.write_text("present")  # exists, so the follow skips the wait-for-appear
     _fake_build_stream(monkeypatch, [b"a", b"b"])
     _fake_state(monkeypatch, lambda: ("building", None))
@@ -201,11 +207,11 @@ def test_follow_build_hands_off_after_a_quiet_interval(tmp_path: Path, monkeypat
     # even though the container is up; the follow hands off only once the stream goes
     # quiet and the next read times out.
     monkeypatch.setattr(log_stream, "_BUILD_POLL_SECONDS", 0.01)
-    build = tmp_path / "docker.log"
+    build = _build_path(tmp_path)
     build.write_text("present")  # exists, so the follow skips the wait-for-appear
 
     async def one_then_quiet(
-        argv: list[str], *, merge_stderr: bool, raise_on_error: bool = False
+        argv: list[str], *, merge_stderr: bool, raise_on_error: bool = False, pass_fds: tuple[int, ...] = ()
     ) -> AsyncIterator[bytes]:
         yield b"a"
         await asyncio.sleep(30)  # go quiet so the next read times out (cancelled on aclose)
@@ -222,11 +228,11 @@ def test_follow_build_read_survives_a_timeout(tmp_path: Path, monkeypatch: pytes
     # A line that takes longer than the poll interval to arrive is still delivered:
     # the timed-out read is shielded (kept alive), not cancelled/lost.
     monkeypatch.setattr(log_stream, "_BUILD_POLL_SECONDS", 0.01)
-    build = tmp_path / "docker.log"
+    build = _build_path(tmp_path)
     build.write_text("present")
 
     async def slow_stream(
-        argv: list[str], *, merge_stderr: bool, raise_on_error: bool = False
+        argv: list[str], *, merge_stderr: bool, raise_on_error: bool = False, pass_fds: tuple[int, ...] = ()
     ) -> AsyncIterator[bytes]:
         await asyncio.sleep(0.05)  # several poll intervals with no line
         yield b"late line"

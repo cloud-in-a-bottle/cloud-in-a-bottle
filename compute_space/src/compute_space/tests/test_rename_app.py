@@ -175,6 +175,44 @@ def test_rename_preserves_router_logs_but_never_uses_old_app_writable_log(cfg_fa
     assert (Path(cfg.temporary_data_dir) / "app_temp_data" / "new-name" / "docker.log").is_symlink()
 
 
+def test_rename_refuses_symlinked_log_parent(cfg_factory: Any) -> None:
+    cfg = cfg_factory(20221)
+    app_id = _seed_app_row(cfg.db_path, "old-name")
+    _make_per_app_dirs(cfg, "old-name", ["app_data", "app_temp_data"])
+    outside = Path(cfg.temporary_data_dir) / "outside"
+    outside_logs = outside / "app_logs"
+    outside_logs.mkdir(parents=True)
+    (outside_logs / "old-name").mkdir()
+    (outside_logs / "old-name" / "docker.log").write_text("not ours")
+    # The symlink sits on app_logs itself, so the rename that follows must not be
+    # redirected through it.
+    (Path(cfg.temporary_data_dir) / "app_logs").symlink_to(outside_logs, target_is_directory=True)
+
+    status, payload = _post_rename(cfg, app_id, "new-name")
+
+    assert status == 500, payload
+    assert "Could not open log parent" in payload["extra"]["output"]
+    assert not (outside_logs / "new-name").exists()
+    assert (Path(cfg.persistent_data_dir) / "app_data" / "old-name").exists()
+
+
+def test_rename_refuses_symlink_above_log_parent(cfg_factory: Any) -> None:
+    cfg = cfg_factory(20222)
+    app_id = _seed_app_row(cfg.db_path, "old-name")
+    _make_per_app_dirs(cfg, "old-name", ["app_data", "app_temp_data"])
+    # temporary_data_dir itself is a symlink: the log parent can only be reached through it.
+    temp = Path(cfg.temporary_data_dir)
+    target = temp.parent / f"{temp.name}-target"
+    os.rename(temp, target)
+    temp.symlink_to(target, target_is_directory=True)
+
+    status, payload = _post_rename(cfg, app_id, "new-name")
+
+    assert status == 500, payload
+    assert "Could not open log parent" in payload["extra"]["output"]
+    assert (Path(cfg.persistent_data_dir) / "app_data" / "old-name").exists()
+
+
 def test_rename_rollback_on_archive_failure(cfg_factory: Any) -> None:
     """If the archive-tier rename fails partway through (e.g. JuiceFS mount transiently unhealthy), the previously-renamed app_data and app_temp_data dirs must be rolled back so on-disk state matches the unchanged DB rows."""
     cfg = cfg_factory(20202)
