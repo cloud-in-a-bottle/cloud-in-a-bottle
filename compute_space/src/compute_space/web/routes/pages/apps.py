@@ -27,8 +27,10 @@ from compute_space.core.git_ops import parse_repo_url
 from compute_space.core.logging import logger
 from compute_space.core.manifest import manifest_ungranted_permissions_v2
 from compute_space.core.manifest import parse_manifest_from_string
+from compute_space.core.seed_apps import resolve_seed_apps
 from compute_space.core.service_interface.provider import ProviderUnavailable
 from compute_space.core.service_interface.resolve import resolve_provider
+from compute_space.core.welcome import read_welcome_dismissed
 from compute_space.web.auth.auth import require_owner_auth
 from compute_space.web.helpers.zone import zone_for_request
 
@@ -42,15 +44,20 @@ CATALOG_REPO_URL = "https://github.com/cloud-in-a-bottle/app-catalog"
 
 
 @get(["/", "/dashboard"], guards=[require_owner_auth])
-async def dashboard(db: NamedDependency[sqlite3.Connection]) -> Template:
+async def dashboard(db: NamedDependency[sqlite3.Connection], config: NamedDependency[Config]) -> Template:
     apps_list = db.execute("SELECT * FROM apps ORDER BY name").fetchall()
     catalog_installed = db.execute("SELECT 1 FROM apps WHERE name = ?", (CATALOG_APP_NAME,)).fetchone() is not None
+    # The welcome panel: shown until the owner dismisses it, with the apps the instance was provisioned with.
+    welcome_dismissed = read_welcome_dismissed(db)
+    seed_apps = [] if welcome_dismissed else resolve_seed_apps(config, db)
     return Template(
         template_name="dashboard.html",
         context={
             "apps": apps_list,
             "catalog_installed": catalog_installed,
             "catalog_app_name": CATALOG_APP_NAME,
+            "welcome_dismissed": welcome_dismissed,
+            "seed_apps": seed_apps,
         },
     )
 

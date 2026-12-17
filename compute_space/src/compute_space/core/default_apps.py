@@ -79,6 +79,22 @@ def _load_sentinel(path: str) -> dict[str, dict[str, Any]]:
         return {}
 
 
+def read_outcomes(config: Config) -> dict[str, DefaultAppOutcome]:
+    """What the last run recorded for each spec, for the dashboard to report on an install that failed."""
+    outcomes: dict[str, DefaultAppOutcome] = {}
+    for spec, prior in _load_sentinel(config.default_apps_sentinel_path).items():
+        status = prior.get("status")
+        if status not in ("ok", "skipped", "failed"):
+            continue
+        try:
+            attempts = int(prior.get("attempts", 0))
+        except (TypeError, ValueError):
+            attempts = 0
+        error = prior.get("error")
+        outcomes[spec] = DefaultAppOutcome(spec, status, attempts, error if isinstance(error, str) else None)
+    return outcomes
+
+
 def _write_sentinel(path: str, state: dict[str, dict[str, Any]]) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
