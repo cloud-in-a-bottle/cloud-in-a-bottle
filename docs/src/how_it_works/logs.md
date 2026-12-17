@@ -22,7 +22,7 @@ The journal is capped at 500 MB (`SystemMaxUse` in `/etc/systemd/journald.conf.d
 
 ## App logs
 
-Each app has two log files, both under `<data dir>/temporary_data/app_temp_data/<app>/`:
+Each app has two router-owned log files under `<data dir>/temporary_data/app_logs/<app>/`, outside the app's mounted directories:
 
 - `docker.log`: build output from `podman build`, plus container start and stop events.
 - `container.log`: the container's own stdout and stderr.
@@ -30,6 +30,8 @@ Each app has two log files, both under `<data dir>/temporary_data/app_temp_data/
 `bottle app logs <app>` shows the build log followed by the live container log, which is usually what you want while a deploy is in flight. The dashboard shows the same thing.
 
 On each reload the build log is archived with a timestamp suffix (`docker.log.20240101_120000`); the last 5 are kept. Everything is deleted when the app is removed.
+
+Instances upgraded from an earlier release start with empty app logs, which fill in again on each app's next reload.
 
 App output does not go to journald.
 
