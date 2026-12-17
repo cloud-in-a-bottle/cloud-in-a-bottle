@@ -47,6 +47,17 @@ def _tail_argv(build_log_path: str, *, follow: bool) -> list[str]:
     return ["tail", "-c", str(_BUILD_TAIL_BYTES), *(["-f"] if follow else []), build_log_path]
 
 
+def _safe_build_log_exists(build_log_path: str) -> bool:
+    # The directory is router-owned. Avoid letting a pre-existing symlink
+    # redirect the dashboard's tail process to an unrelated host file.
+    return (
+        os.path.exists(build_log_path)
+        and not os.path.islink(build_log_path)
+        and not os.path.islink(os.path.dirname(build_log_path))
+        and not os.path.islink(os.path.dirname(os.path.dirname(build_log_path)))
+    )
+
+
 async def _podman_follow(container_id: str, tail_lines: int) -> AsyncIterator[str]:
     """Yield container log lines (no trailing newline), the last ``tail_lines`` then live.
 
@@ -104,7 +115,7 @@ async def _follow_build_until_container(app_id: str, build_log_path: str) -> Asy
     lines until :func:`_next_build_line` reports ``_EOF`` — the tail ending, or a quiet
     interval in which the container has come up so we hand off to following it.
     """
-    while not os.path.exists(build_log_path):
+    while not _safe_build_log_exists(build_log_path):
         if not _still_building(app_id):
             return
         await asyncio.sleep(_BUILD_POLL_SECONDS)
@@ -139,7 +150,7 @@ async def stream_app_logs(app_id: str, build_log_path: str) -> AsyncIterator[str
     # Replay the build log's tail once if the live follow produced nothing — either the
     # app was already built, or the build ended before docker.log appeared and it only
     # landed just now. Guarded on ``emitted`` so a followed build isn't replayed twice.
-    if not emitted and os.path.exists(build_log_path):
+    if not emitted and _safe_build_log_exists(build_log_path):
         async for raw in stream_process_lines(
             _tail_argv(build_log_path, follow=False), merge_stderr=True, raise_on_error=True
         ):

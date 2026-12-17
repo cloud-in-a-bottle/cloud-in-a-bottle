@@ -58,10 +58,13 @@ from compute_space.core.auth.permissions_v2 import grant_permission_v2
 from compute_space.core.checkout_operations import run_checkout_operation
 from compute_space.core.containers import BUILD_CACHE_CORRUPT_MARKER
 from compute_space.core.containers import app_container_name
+from compute_space.core.containers import append_text_log
 from compute_space.core.containers import archive_old_log
 from compute_space.core.containers import container_exists
+from compute_space.core.containers import ensure_log_dir
 from compute_space.core.containers import get_docker_logs
 from compute_space.core.containers import log_timestamp
+from compute_space.core.containers import open_text_log
 from compute_space.core.containers import stop_app_process
 from compute_space.core.containers import stop_container
 from compute_space.core.data import rmtree_with_sudo_fallback
@@ -697,8 +700,7 @@ async def _roll_back_update(repo_path: str, pre_pull_sha: str | None, log_file: 
         # The refused version is left on disk, where a plain reload would deploy it, so make it visible to operators
         # as well as in the app's build log.
         logger.warning("failed to roll back refused update in {} to {}: {}", repo_path, pre_pull_sha, e)
-        with open(log_file, "a") as lf:
-            lf.write(f"WARNING: failed to roll back refused update to {pre_pull_sha}: {e}\n")
+        append_text_log(log_file, f"WARNING: failed to roll back refused update to {pre_pull_sha}: {e}\n")
 
 
 async def _reload_app_impl(
@@ -731,13 +733,15 @@ async def _reload_app_impl(
             )
 
     log_file = app_log_path(app_name, config)
-    os.makedirs(os.path.dirname(log_file), exist_ok=True)
+    ensure_log_dir(log_file)
     if not continue_oauth:
         ts = log_timestamp(log_file)
         archive_old_log(log_file, ts=ts)
         archive_old_log(app_container_log_path(app_name, config), ts=ts)
 
-    with open(log_file, "a") as lf:
+    # This directory is router-owned and never mounted into an app. Avoid following
+    # a stale or tampered log symlink even when handling an existing installation.
+    with open_text_log(log_file) as lf:
         if not continue_oauth:
             lf.write(f"reloading app (update={update})\n")
         else:
@@ -857,8 +861,7 @@ async def _reload_app_impl(
         )
         if review_gate is not None:
             await _roll_back_update(app_row["repo_path"], pre_pull_sha, log_file)
-            with open(log_file, "a") as lf:
-                lf.write(f"Update needs owner approval; not reloading. {review_gate.error}\n")
+            append_text_log(log_file, f"Update needs owner approval; not reloading. {review_gate.error}\n")
             if continue_oauth:
                 return Redirect(path=f"/app_detail/{app_name}")
             return Response(content=review_gate, status_code=200, media_type=MediaType.JSON)
@@ -1056,10 +1059,16 @@ def _rename_app_storage_dirs(config: Config, old_name: str, new_name: str, archi
     rename_parents = [
         os.path.join(config.persistent_data_dir, "app_data"),
         os.path.join(config.temporary_data_dir, "app_temp_data"),
+        os.path.join(config.temporary_data_dir, "app_logs"),
     ]
-    for parent in rename_parents:
+    for parent in rename_parents[:2]:
         if not os.path.isdir(parent):
             return f"Storage parent {parent!r} is not a directory; refusing to rename so per-app data isn't orphaned."
+    # Older installations have no app_logs yet. Never traverse a symlink here.
+    log_parent = rename_parents[-1]
+    if os.path.islink(log_parent):
+        return f"Log parent {log_parent!r} is a symlink."
+    os.makedirs(log_parent, mode=0o700, exist_ok=True)
     checkout_parent = os.path.dirname(app_checkout_dir(config.temporary_data_dir, old_name))
     if os.path.islink(checkout_parent):
         return f"Checkout parent {checkout_parent!r} is a symlink."

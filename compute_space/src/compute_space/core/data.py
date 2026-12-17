@@ -185,10 +185,9 @@ def make_data_dirs_and_env_vars(
 
 
 def deprovision_temp_data(app_name: str, temp_data_dir: str) -> None:
-    """Remove the app's checkout and temp dir (build artefacts, logs,
-    OPENHOST_APP_TEMP_DIR contents).  Persistent data is not touched.
-    """
+    """Remove the app's checkout, router logs and temp dir. Persistent data is not touched."""
     rmtree_with_sudo_fallback(os.path.join(temp_data_dir, "app_temp_data", app_name))
+    rmtree_with_sudo_fallback(os.path.join(temp_data_dir, "app_logs", app_name))
     rmtree_with_sudo_fallback(app_checkout_dir(temp_data_dir, app_name))
 
 
