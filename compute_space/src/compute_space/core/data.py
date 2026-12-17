@@ -37,10 +37,11 @@ def rmtree_with_sudo_fallback(path: str, *, raise_on_failure: bool = False, allo
         return
 
     def _make_writable_and_retry(func, err_path, _exc):  # type: ignore[no-untyped-def]
-        # Unlinking a file needs write perms on the parent directory, not
-        # the file itself — so chmod both.  Git clones leave read-only
-        # dirs as well as read-only files.
-        os.chmod(err_path, stat.S_IRWXU)
+        # Unlinking an entry needs write permission on the directory holding it; emptying a
+        # directory needs it on the directory itself.  Git clones leave read-only directories
+        # as well as read-only files.  The entry is never followed: changing the mode of what
+        # a symlink points at would change an unrelated file, so only an entry that is not a
+        # symlink has its own mode changed, and then only for the directories shutil opens.
         parent = os.path.dirname(err_path)
         if parent and parent != err_path:
             try:
@@ -48,6 +49,7 @@ def rmtree_with_sudo_fallback(path: str, *, raise_on_failure: bool = False, allo
             except OSError:
                 pass
         if func is os.open:
+            os.chmod(err_path, stat.S_IRWXU, follow_symlinks=False)
             # Emptying a directory rather than removing an entry: shutil has already given up
             # on this directory by the time the hook runs, and a hook that returns leaves it
             # and everything in it behind. Returning is therefore not a retry; the error is

@@ -1,6 +1,7 @@
 import errno
 import os
 import sqlite3
+import stat
 import subprocess
 import sys
 import uuid
@@ -173,6 +174,30 @@ def test_deprovision_gives_up_on_an_unreadable_log_subdirectory_without_hanging(
     assert locked.is_dir()
     assert not sudo_runs
     assert not (Path(config.temporary_data_dir) / "app_temp_data" / "myapp").exists()
+
+
+def test_deprovision_unlinks_a_symlink_inside_a_read_only_log_subdirectory(tmp_path: Path) -> None:
+    config = DefaultConfig(data_root_dir=str(tmp_path))
+    config.make_all_dirs()
+    temp_root = Path(config.temporary_data_dir)
+    # A router file outside the logs that a symlink in the app's logs happens to point at.
+    router_log = temp_root / "compute_space.log"
+    router_log.write_text("router log")
+    router_log.chmod(0o600)
+    log_dir = temp_root / "app_logs" / "myapp"
+    archive_dir = log_dir / "archive"
+    archive_dir.mkdir(parents=True)
+    (archive_dir / "docker.log.1").symlink_to(os.path.join("..", "..", "..", "compute_space.log"))
+    # Removing an entry from a directory the router cannot write to is what makes the removal
+    # give the directory write permission and try again.
+    archive_dir.chmod(0o555)
+
+    deprovision_temp_data("myapp", config.temporary_data_dir)
+
+    # The symlink is removed, and what it points at is neither removed nor changed.
+    assert stat.S_IMODE(router_log.stat().st_mode) == 0o600
+    assert router_log.read_text() == "router log"
+    assert not log_dir.exists()
 
 
 def test_deprovision_removes_a_log_directory_deeper_than_the_recursion_limit(tmp_path: Path) -> None:
