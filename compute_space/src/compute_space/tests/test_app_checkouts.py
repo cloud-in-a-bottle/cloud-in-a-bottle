@@ -73,6 +73,47 @@ def test_removal_cleans_checkout_and_scratch(tmp_path: Path, delete_data: bool) 
     assert (peer_checkout / "keep.txt").read_text() == "data"
 
 
+@pytest.mark.parametrize("symlink_on", ["app_logs", "app_logs/myapp"])
+def test_deprovision_never_deletes_through_a_symlinked_log_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, symlink_on: str
+) -> None:
+    config = DefaultConfig(data_root_dir=str(tmp_path))
+    config.make_all_dirs()
+    temp_root = Path(config.temporary_data_dir)
+    # A directory outside the router's data that a symlink could lead the deletion to.
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "keep.txt").write_text("keep")
+    log_parent = temp_root / "app_logs"
+    log_parent.mkdir(exist_ok=True)
+    if symlink_on == "app_logs":
+        log_parent.rmdir()
+    # The symlink sits on app_logs itself, or on the app's own log directory.
+    (temp_root / symlink_on).symlink_to(elsewhere)
+
+    deprovision_temp_data("myapp", config.temporary_data_dir)
+
+    assert (elsewhere / "keep.txt").read_text() == "keep"
+    assert not (temp_root / "app_temp_data" / "myapp").exists()
+
+
+def test_deprovision_unlinks_a_symlink_inside_the_log_directory(tmp_path: Path) -> None:
+    config = DefaultConfig(data_root_dir=str(tmp_path))
+    config.make_all_dirs()
+    temp_root = Path(config.temporary_data_dir)
+    precious = temp_root / "precious.txt"
+    precious.write_text("keep")
+    log_dir = temp_root / "app_logs" / "myapp"
+    log_dir.mkdir(parents=True)
+    (log_dir / "docker.log").write_text("log")
+    (log_dir / "docker.log.1").symlink_to(precious)
+
+    deprovision_temp_data("myapp", config.temporary_data_dir)
+
+    assert not log_dir.exists()
+    assert precious.read_text() == "keep"
+
+
 @pytest.mark.requires_containers
 @pytest.mark.parametrize("all_data", [False, True])
 def test_running_app_loses_checkout_access_after_migration(

@@ -10,7 +10,9 @@ from compute_space.core.app_checkouts import app_checkout_dir
 from compute_space.core.containers import ROUTER_GATEWAY_HOST
 from compute_space.core.containers import ROUTER_LOOPBACK_HOST
 from compute_space.core.containers import app_data_dir
+from compute_space.core.containers import app_log_dir
 from compute_space.core.containers import app_temp_data_dir
+from compute_space.core.containers import log_dir_fd
 from compute_space.core.logging import logger
 from compute_space.core.manifest import AppManifest
 
@@ -184,10 +186,49 @@ def make_data_dirs_and_env_vars(
     return env_vars
 
 
+def remove_router_log_dir(log_dir: str) -> None:
+    """Delete an app's router log directory without following a symlink in its path.
+
+    ``rmtree`` and the sudo fallback both resolve a path from its root again, so they
+    cannot be pointed at a directory that was checked a moment earlier.  The directory
+    is pinned by descriptor instead (refusing symlinks at any level) and everything
+    below it is unlinked relative to that descriptor, so a symlink swapped into the path
+    after the open is never looked at.  Symlinks found inside the directory are unlinked,
+    not followed.  A missing directory is not an error.
+    """
+    try:
+        with log_dir_fd(log_dir) as log_fd:
+            _rmtree_fd(log_fd)
+            os.rmdir(log_dir)
+    except FileNotFoundError:
+        return
+    except OSError as e:
+        logger.warning("Could not remove log directory {}: {}", log_dir, e)
+
+
+def _rmtree_fd(dir_fd: int) -> None:
+    """Recursively unlink everything inside the directory open as ``dir_fd``."""
+    for name in os.listdir(dir_fd):
+        info = os.stat(name, dir_fd=dir_fd, follow_symlinks=False)
+        if stat.S_ISDIR(info.st_mode):
+            try:
+                child = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=dir_fd)
+            except OSError:
+                os.unlink(name, dir_fd=dir_fd)
+                continue
+            try:
+                _rmtree_fd(child)
+                os.rmdir(name, dir_fd=dir_fd)
+            finally:
+                os.close(child)
+        else:
+            os.unlink(name, dir_fd=dir_fd)
+
+
 def deprovision_temp_data(app_name: str, temp_data_dir: str) -> None:
     """Remove the app's checkout, router logs and temp dir. Persistent data is not touched."""
     rmtree_with_sudo_fallback(os.path.join(temp_data_dir, "app_temp_data", app_name))
-    rmtree_with_sudo_fallback(os.path.join(temp_data_dir, "app_logs", app_name))
+    remove_router_log_dir(app_log_dir(app_name, temp_data_dir))
     rmtree_with_sudo_fallback(app_checkout_dir(temp_data_dir, app_name))
 
 

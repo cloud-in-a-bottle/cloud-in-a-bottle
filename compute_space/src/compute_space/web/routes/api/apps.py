@@ -63,6 +63,7 @@ from compute_space.core.containers import archive_old_log
 from compute_space.core.containers import container_exists
 from compute_space.core.containers import ensure_log_dir
 from compute_space.core.containers import get_docker_logs
+from compute_space.core.containers import log_dir_fd
 from compute_space.core.containers import log_timestamp
 from compute_space.core.containers import open_text_log
 from compute_space.core.containers import stop_app_process
@@ -1059,18 +1060,15 @@ def _rename_app_storage_dirs(config: Config, old_name: str, new_name: str, archi
     rename_parents = [
         os.path.join(config.persistent_data_dir, "app_data"),
         os.path.join(config.temporary_data_dir, "app_temp_data"),
-        os.path.join(config.temporary_data_dir, "app_logs"),
     ]
-    for parent in rename_parents[:2]:
+    for parent in rename_parents:
         if not os.path.isdir(parent):
             return f"Storage parent {parent!r} is not a directory; refusing to rename so per-app data isn't orphaned."
-    # Older installations have no app_logs yet. Its parent is walked one component at a time so
-    # a symlink at any level above it makes the rename fail rather than redirect it.
-    log_parent = rename_parents[-1]
-    try:
-        ensure_log_dir(os.path.join(log_parent, old_name, "docker.log"))
-    except (OSError, ValueError) as e:
-        return f"Could not open log parent {log_parent!r} as a directory: {e}"
+    # The log parent is held open, refusing symlinks at any level, for the whole rename: a path
+    # resolved again afterwards could have been redirected in between.  Older installations have
+    # no app_logs yet, so it is created.
+    log_parent = os.path.join(config.temporary_data_dir, "app_logs")
+    log_parent_cm = log_dir_fd(log_parent, create=True)
     checkout_parent = os.path.dirname(app_checkout_dir(config.temporary_data_dir, old_name))
     if os.path.islink(checkout_parent):
         return f"Checkout parent {checkout_parent!r} is a symlink."
@@ -1081,33 +1079,50 @@ def _rename_app_storage_dirs(config: Config, old_name: str, new_name: str, archi
     # 'disabled' zone where the mountpoint never gets created.
     if os.path.isdir(archive_dir):
         rename_parents.append(archive_dir)
-    renamed: list[tuple[str, str]] = []
     try:
-        # The caller has checked that no installed app owns the new name.
-        new_checkout = app_checkout_dir(config.temporary_data_dir, new_name)
-        if os.path.lexists(new_checkout):
-            if os.path.islink(new_checkout) or not os.path.isdir(new_checkout):
-                os.unlink(new_checkout)
-            else:
-                rmtree_with_sudo_fallback(new_checkout, raise_on_failure=True)
-        for parent in rename_parents:
-            old_dir = os.path.join(parent, old_name)
-            new_dir = os.path.join(parent, new_name)
-            if os.path.exists(old_dir) and not os.path.exists(new_dir):
-                os.rename(old_dir, new_dir)
-                renamed.append((old_dir, new_dir))
-    except (OSError, subprocess.SubprocessError) as exc:
-        for old_dir, new_dir in reversed(renamed):
+        with log_parent_cm as log_parent_fd:
+            renamed: list[tuple[str, str]] = []
+            log_renamed = False
             try:
-                os.rename(new_dir, old_dir)
-            except OSError as rollback_exc:
-                logger.error(
-                    "Rollback of partial rename {} -> {} failed: {}",
-                    new_dir,
-                    old_dir,
-                    rollback_exc,
-                )
-        return str(exc)
+                # The caller has checked that no installed app owns the new name.
+                new_checkout = app_checkout_dir(config.temporary_data_dir, new_name)
+                if os.path.lexists(new_checkout):
+                    if os.path.islink(new_checkout) or not os.path.isdir(new_checkout):
+                        os.unlink(new_checkout)
+                    else:
+                        rmtree_with_sudo_fallback(new_checkout, raise_on_failure=True)
+                # Anything already under the new log name is not this app's, so refuse rather
+                # than leave the app's logs under its old name or hand it someone else's.
+                if any(name == new_name for name in os.listdir(log_parent_fd)):
+                    return f"A log directory for {new_name!r} already exists; refusing to rename so logs aren't mixed."
+                if any(name == old_name for name in os.listdir(log_parent_fd)):
+                    os.rename(old_name, new_name, src_dir_fd=log_parent_fd, dst_dir_fd=log_parent_fd)
+                    log_renamed = True
+                for parent in rename_parents:
+                    old_dir = os.path.join(parent, old_name)
+                    new_dir = os.path.join(parent, new_name)
+                    if os.path.exists(old_dir) and not os.path.exists(new_dir):
+                        os.rename(old_dir, new_dir)
+                        renamed.append((old_dir, new_dir))
+            except (OSError, subprocess.SubprocessError) as exc:
+                for old_dir, new_dir in reversed(renamed):
+                    try:
+                        os.rename(new_dir, old_dir)
+                    except OSError as rollback_exc:
+                        logger.error(
+                            "Rollback of partial rename {} -> {} failed: {}",
+                            new_dir,
+                            old_dir,
+                            rollback_exc,
+                        )
+                if log_renamed:
+                    try:
+                        os.rename(new_name, old_name, src_dir_fd=log_parent_fd, dst_dir_fd=log_parent_fd)
+                    except OSError as rollback_exc:
+                        logger.error("Rollback of log rename {} -> {} failed: {}", new_name, old_name, rollback_exc)
+                return str(exc)
+    except OSError as e:
+        return f"Could not open log parent {log_parent!r} as a directory: {e}"
     return None
 
 

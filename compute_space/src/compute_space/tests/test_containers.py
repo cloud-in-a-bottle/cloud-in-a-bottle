@@ -7,6 +7,7 @@ end-to-end tests that actually exercise podman live under the
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import stat
@@ -539,23 +540,68 @@ def test_build_log_write_stays_in_open_directory_when_path_is_swapped(
     assert (tmp_path / "app_logs" / "moved" / "docker.log").read_text() == "router output\n"
 
 
+def test_log_rotation_keeps_five_archives_regardless_of_stray_entries(tmp_path: Path) -> None:
+    log_dir = tmp_path / "app_logs" / "app"
+    log_dir.mkdir(parents=True)
+    log = str(log_dir / "docker.log")
+    # Six real archives plus six symlinks and a directory that share the prefix.
+    for i in range(6):
+        (log_dir / f"docker.log.2024010{i}_000000").write_text(f"archive {i}\n")
+    for i in range(6):
+        (log_dir / f"docker.log.2024020{i}_000000").symlink_to(tmp_path / "canary")
+    (log_dir / "docker.log.20240300_000000").mkdir()
+    containers.append_text_log(log, "new build\n")
+
+    containers.archive_old_log(log, ts="20240400_000000")
+
+    kept = sorted(p.name for p in log_dir.iterdir() if p.is_file() and not p.is_symlink())
+    # The newest five real archives survive, counting the log just rotated, so the
+    # oldest real one is pruned despite the twelve stray entries sorting after it.
+    assert kept == [
+        "docker.log.20240102_000000",
+        "docker.log.20240103_000000",
+        "docker.log.20240104_000000",
+        "docker.log.20240105_000000",
+        "docker.log.20240400_000000",
+    ]
+    # Stray entries are left alone: rotation prunes archives, not other things in the directory.
+    assert (log_dir / "docker.log.20240300_000000").is_dir()
+
+
 def test_run_container_refuses_symlinked_container_log(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
     canary = tmp_path / "canary"
     canary.write_text("untouched")
     manifest = _basic_manifest()
+    temp_data_dir = str(tmp_path / "temp")
+    log_dir = tmp_path / "temp" / "app_logs" / manifest.name
+    log_dir.mkdir(parents=True)
+    (log_dir / "container.log").symlink_to(canary)
+    runs: list[list[str]] = []
 
-    real_makedirs = os.makedirs
+    def fake_run(cmd, **_):  # type: ignore[no-untyped-def]
+        runs.append(list(cmd))
+        return _FakeCompleted(0, stdout="container-id-xyz\n")
 
-    def plant_symlink(path, *args, **kwargs):  # type: ignore[no-untyped-def]
-        # The symlink lands after the log directory exists, as it would in a live swap.
-        log_dir = tmp_path / "temp" / "app_logs" / manifest.name
-        log_dir.mkdir(parents=True, exist_ok=True)
-        (log_dir / "container.log").symlink_to(canary)
-        return real_makedirs(path, *args, **kwargs)
+    _patch_subprocess_run(monkeypatch, fake_run)
+    for d in (tmp_path / "persistent", temp_data_dir, tmp_path / "archive"):
+        os.makedirs(d, exist_ok=True)
 
-    monkeypatch.setattr(containers.os, "makedirs", plant_symlink)
-    with pytest.raises(OSError):
-        _run_and_capture(monkeypatch, manifest=manifest, tmp_path=tmp_path)
+    # O_NOFOLLOW refuses the symlink itself, before the regular-file check is reached.
+    with pytest.raises(OSError) as refused:
+        run_container(
+            manifest.name,
+            "openhost-myapp:latest",
+            manifest,
+            local_port=9001,
+            env_vars={},
+            data_dir=str(tmp_path / "persistent"),
+            temp_data_dir=temp_data_dir,
+            archive_dir=str(tmp_path / "archive"),
+        )
+
+    assert refused.value.errno == errno.ELOOP
+    # The refusal happens before podman is asked to start anything.
+    assert runs == []
     assert canary.read_text() == "untouched"
 
 

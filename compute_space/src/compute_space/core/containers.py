@@ -188,6 +188,19 @@ def _log_directory(log_file: str, *, create: bool = False) -> Iterator[int]:
         os.close(fd)
 
 
+@contextmanager
+def log_dir_fd(log_dir: str, *, create: bool = False) -> Iterator[int]:
+    """Hold an app's log directory open, refusing symlinks anywhere in the path.
+
+    Operations that act on the directory itself (removing or renaming it) must keep
+    this handle open for the whole operation and work relative to it, because the
+    removal and rename helpers that take paths resolve those paths again.
+    """
+    dummy_log = os.path.join(log_dir, "docker.log")
+    with _log_directory(dummy_log, create=create) as log_fd:
+        yield log_fd
+
+
 def open_text_log(log_file: str) -> TextIO:
     """Open a router log for append without following symlinks or blocking on a FIFO."""
     with _log_directory(log_file, create=True) as log_fd:
@@ -263,10 +276,21 @@ def archive_old_log(log_file: str, ts: str | None = None) -> None:
             if ts is None:
                 ts = datetime.fromtimestamp(info.st_mtime, tz=UTC).strftime("%Y%m%d_%H%M%S")
             os.rename(name, f"{name}.{ts}", src_dir_fd=log_fd, dst_dir_fd=log_fd)
-            archived = sorted(f for f in os.listdir(log_fd) if f.startswith(name + "."))
-            for old in archived[:-_MAX_LOG_FILES]:
-                if stat.S_ISREG(os.stat(old, dir_fd=log_fd, follow_symlinks=False).st_mode):
+            # Only real archived logs count towards the limit, so a stray symlink or
+            # directory sharing the prefix cannot push a real archive out early.
+            archived = []
+            for entry in os.listdir(log_fd):
+                try:
+                    info = os.stat(entry, dir_fd=log_fd, follow_symlinks=False)
+                except FileNotFoundError:
+                    continue
+                if entry.startswith(name + ".") and stat.S_ISREG(info.st_mode):
+                    archived.append(entry)
+            for old in sorted(archived)[:-_MAX_LOG_FILES]:
+                try:
                     os.unlink(old, dir_fd=log_fd)
+                except FileNotFoundError:
+                    pass
     except FileNotFoundError:
         return
 
@@ -484,10 +508,11 @@ def run_container(
     # max-file is not supported by podman's k8s-file driver; archiving is
     # handled by the reload route before run_container is called.
     # max-size=1mb is kept as a safety net against unbounded growth between reloads.
-    # Podman opens ``path`` by name when the container starts, not through an fd, so
-    # this check cannot close the window between it and the container's first write.
-    # It makes sure the file is a regular one the router created, and the directory
-    # is router-owned, so only the router can replace it afterwards.
+    # Podman opens ``path`` by name when the container starts, not through an fd, so this
+    # open only shows the file is a regular one rather than a symlink at this moment; it
+    # does not cover what Podman resolves later.  That rests on the log directory being
+    # outside every directory mounted into an app, so app code cannot swap the file in
+    # between.
     container_log_file = os.path.join(app_log_dir(app_name, temp_data_dir), "container.log")
     os.makedirs(app_temp_dir, exist_ok=True)
     with open_text_log(container_log_file):
