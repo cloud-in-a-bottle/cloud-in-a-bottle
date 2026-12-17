@@ -210,8 +210,9 @@ def _log_directory(log_file: str, *, create: bool = False) -> Iterator[int]:
 # Linux is what the router runs on. Elsewhere these may be missing, and this module is
 # imported by nearly everything, so a missing one must not stop the import: there the
 # directories above the last one are opened readable, as the last one always is.
-_TRAVERSE_FLAGS = os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_PATH", os.O_RDONLY)
-_READ_FLAGS = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
+_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+_TRAVERSE_FLAGS = os.O_DIRECTORY | _NOFOLLOW | getattr(os, "O_PATH", os.O_RDONLY)
+_READ_FLAGS = os.O_RDONLY | os.O_DIRECTORY | _NOFOLLOW
 
 
 def _open_component(parent_fd: int, part: str, *, create: bool) -> int:
@@ -265,7 +266,7 @@ def open_text_log(log_file: str) -> TextIO:
     with _log_directory(log_file, create=True) as log_fd:
         fd = os.open(
             os.path.basename(log_file),
-            os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK,
+            os.O_WRONLY | os.O_CREAT | os.O_APPEND | _NOFOLLOW | os.O_NONBLOCK,
             0o600,
             dir_fd=log_fd,
         )
@@ -281,7 +282,7 @@ def open_text_log(log_file: str) -> TextIO:
 def open_read_log(log_file: str) -> int:
     """Return a regular log fd anchored to its router-owned directory, never a symlink."""
     with _log_directory(log_file) as log_fd:
-        fd = os.open(os.path.basename(log_file), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=log_fd)
+        fd = os.open(os.path.basename(log_file), os.O_RDONLY | _NOFOLLOW | os.O_NONBLOCK, dir_fd=log_fd)
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise OSError(f"Refusing non-regular log file: {log_file}")

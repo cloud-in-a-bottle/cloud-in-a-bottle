@@ -49,11 +49,21 @@ def rmtree_with_sudo_fallback(path: str, *, raise_on_failure: bool = False, allo
             except OSError:
                 pass
         if func is os.open:
-            os.chmod(err_path, stat.S_IRWXU, follow_symlinks=False)
             # Emptying a directory rather than removing an entry: shutil has already given up
             # on this directory by the time the hook runs, and a hook that returns leaves it
             # and everything in it behind. Returning is therefore not a retry; the error is
             # raised so that the caller's sudo fallback can remove the tree instead.
+            #
+            # Only a real directory has its mode changed. A symlink there is not followed, and
+            # is not chmodded either: chmod without following a link is not supported everywhere,
+            # and where it is not, it raises something other than an OSError, which would
+            # escape the caller.
+            try:
+                info = os.lstat(err_path)
+            except OSError:
+                info = None
+            if info is not None and stat.S_ISDIR(info.st_mode):
+                os.chmod(err_path, stat.S_IRWXU)
             raise _exc
         func(err_path)
 

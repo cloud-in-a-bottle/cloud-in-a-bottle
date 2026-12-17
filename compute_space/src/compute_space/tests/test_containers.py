@@ -517,7 +517,7 @@ def test_build_log_rejects_symlink_parent(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("missing", ["O_PATH", "O_NOFOLLOW"])
-def test_containers_module_imports_without(missing: str) -> None:
+def test_containers_module_imports_without(missing: str, tmp_path: Path) -> None:
     # The flags are worked out when this module is imported, and nearly everything imports
     # it, so a platform without one of them must still be able to start.
     value = getattr(os, missing)
@@ -538,6 +538,17 @@ def test_containers_module_imports_without(missing: str) -> None:
         assert not reloaded._TRAVERSE_FLAGS & (os.O_WRONLY | os.O_RDWR)
     else:
         assert reloaded._TRAVERSE_FLAGS & os.O_PATH
+
+    # Log operations work there as well, in a directory that exists and in one that is created.
+    log_dir = tmp_path / "app_logs" / "app"
+    log_dir.mkdir(parents=True)
+    for log in (log_dir / "docker.log", tmp_path / "new" / "app_logs" / "app" / "docker.log"):
+        reloaded.append_text_log(str(log), "output\n")
+        fd = reloaded.open_read_log(str(log))
+        try:
+            assert os.read(fd, 64) == b"output\n"
+        finally:
+            os.close(fd)
 
 
 def test_log_operations_do_not_leak_descriptors(tmp_path: Path) -> None:

@@ -200,6 +200,40 @@ def test_deprovision_unlinks_a_symlink_inside_a_read_only_log_subdirectory(tmp_p
     assert not log_dir.exists()
 
 
+def test_deprovision_survives_the_app_swapping_its_own_subdirectory_for_a_symlink(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # An app can write inside its own scratch directory, so it can replace a subdirectory there
+    # with a symlink to somewhere it wants the removal to act on, in the moment before that
+    # subdirectory is opened. Making an entry writable again must not trip over the link.
+    config = DefaultConfig(data_root_dir=str(tmp_path))
+    config.make_all_dirs()
+    temp_root = Path(config.temporary_data_dir)
+    for sub in ("app_temp_data/myapp/sub", "app_logs/myapp", "app_checkouts/myapp"):
+        (temp_root / sub).mkdir(parents=True)
+    (temp_root / "app_logs/myapp/docker.log").write_text("log")
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    locked.chmod(0o000)
+    real_open = os.open
+
+    def swapping_open(path: str, flags: int, *args: object, **kwargs: object) -> int:
+        if path == "sub" and kwargs.get("dir_fd") is not None:
+            (temp_root / "app_temp_data/myapp/sub").rmdir()
+            (temp_root / "app_temp_data/myapp/sub").symlink_to(locked, target_is_directory=True)
+        return real_open(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(data_mod.os, "open", swapping_open)
+
+    deprovision_temp_data("myapp", config.temporary_data_dir)
+
+    # Removal runs to the end: the app's logs and checkout do not stay behind, and the
+    # directory the symlink pointed at is left as it was.
+    assert not (temp_root / "app_logs/myapp").exists()
+    assert not (temp_root / "app_checkouts/myapp").exists()
+    assert locked.is_dir()
+
+
 def test_deprovision_reports_a_log_path_it_cannot_open_instead_of_stopping(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
