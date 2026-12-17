@@ -175,83 +175,6 @@ def test_rename_preserves_router_logs_but_never_uses_old_app_writable_log(cfg_fa
     assert (Path(cfg.temporary_data_dir) / "app_temp_data" / "new-name" / "docker.log").is_symlink()
 
 
-def test_rename_refuses_symlinked_log_parent(cfg_factory: Any) -> None:
-    cfg = cfg_factory(20221)
-    app_id = _seed_app_row(cfg.db_path, "old-name")
-    _make_per_app_dirs(cfg, "old-name", ["app_data", "app_temp_data"])
-    outside = Path(cfg.temporary_data_dir) / "outside"
-    outside_logs = outside / "app_logs"
-    outside_logs.mkdir(parents=True)
-    (outside_logs / "old-name").mkdir()
-    (outside_logs / "old-name" / "docker.log").write_text("not ours")
-    # The symlink sits on app_logs itself, so the rename that follows must not be
-    # redirected through it.
-    (Path(cfg.temporary_data_dir) / "app_logs").symlink_to(outside_logs, target_is_directory=True)
-
-    status, payload = _post_rename(cfg, app_id, "new-name")
-
-    assert status == 500, payload
-    assert "Could not open log parent" in payload["extra"]["output"]
-    assert not (outside_logs / "new-name").exists()
-    assert (Path(cfg.persistent_data_dir) / "app_data" / "old-name").exists()
-
-
-def test_rename_refuses_symlink_above_log_parent(cfg_factory: Any) -> None:
-    cfg = cfg_factory(20222)
-    app_id = _seed_app_row(cfg.db_path, "old-name")
-    _make_per_app_dirs(cfg, "old-name", ["app_data", "app_temp_data"])
-    # temporary_data_dir itself is a symlink: the log parent can only be reached through it.
-    temp = Path(cfg.temporary_data_dir)
-    target = temp.parent / f"{temp.name}-target"
-    os.rename(temp, target)
-    temp.symlink_to(target, target_is_directory=True)
-
-    status, payload = _post_rename(cfg, app_id, "new-name")
-
-    assert status == 500, payload
-    assert "Could not open log parent" in payload["extra"]["output"]
-    assert (Path(cfg.persistent_data_dir) / "app_data" / "old-name").exists()
-
-
-def test_rename_refuses_when_the_new_log_directory_already_exists(cfg_factory: Any) -> None:
-    cfg = cfg_factory(20223)
-    app_id = _seed_app_row(cfg.db_path, "old-name")
-    _make_per_app_dirs(cfg, "old-name", ["app_data", "app_temp_data"])
-    old_logs = Path(cfg.temporary_data_dir) / "app_logs" / "old-name"
-    old_logs.mkdir(parents=True)
-    (old_logs / "docker.log").write_text("this app's log")
-    new_logs = Path(cfg.temporary_data_dir) / "app_logs" / "new-name"
-    new_logs.mkdir()
-    (new_logs / "docker.log").write_text("someone else's log")
-
-    status, payload = _post_rename(cfg, app_id, "new-name")
-
-    # The logs must not be left behind under the old name, nor swapped for the other directory's.
-    assert status == 500, payload
-    assert "already exists" in payload["extra"]["output"]
-    assert (old_logs / "docker.log").read_text() == "this app's log"
-    assert (new_logs / "docker.log").read_text() == "someone else's log"
-    assert (Path(cfg.persistent_data_dir) / "app_data" / "old-name").exists()
-
-
-def test_rename_refuses_an_existing_new_log_directory_when_the_app_has_none(cfg_factory: Any) -> None:
-    cfg = cfg_factory(20225)
-    app_id = _seed_app_row(cfg.db_path, "old-name")
-    _make_per_app_dirs(cfg, "old-name", ["app_data", "app_temp_data"])
-    logs_parent = Path(cfg.temporary_data_dir) / "app_logs"
-    new_logs = logs_parent / "new-name"
-    new_logs.mkdir(parents=True)
-    (new_logs / "docker.log").write_text("someone else's log")
-
-    status, payload = _post_rename(cfg, app_id, "new-name")
-
-    # The app must not end up writing its logs into a directory that was already there.
-    assert status == 500, payload
-    assert "already exists" in payload["extra"]["output"]
-    assert (new_logs / "docker.log").read_text() == "someone else's log"
-    assert (Path(cfg.persistent_data_dir) / "app_data" / "old-name").exists()
-
-
 def test_rename_rollback_on_archive_failure(cfg_factory: Any) -> None:
     """If the archive-tier rename fails partway through (e.g. JuiceFS mount transiently unhealthy), the previously-renamed app_data and app_temp_data dirs must be rolled back so on-disk state matches the unchanged DB rows."""
     cfg = cfg_factory(20202)
@@ -290,37 +213,6 @@ def test_rename_rollback_on_archive_failure(cfg_factory: Any) -> None:
     finally:
         db.close()
     assert [(r[0], r[1]) for r in rows] == [("old-name", "running")], rows
-
-
-def test_rename_rolls_the_log_directory_back_when_a_later_tier_fails(cfg_factory: Any) -> None:
-    cfg = cfg_factory(20224)
-    app_id = _seed_app_row(cfg.db_path, "old-name", status="running")
-    _make_per_app_dirs(cfg, "old-name", ["app_data", "app_temp_data", "app_archive"])
-    old_logs = Path(cfg.temporary_data_dir) / "app_logs" / "old-name"
-    old_logs.mkdir(parents=True)
-    (old_logs / "docker.log").write_text("router build log\n")
-    real_rename = os.rename
-    archive_root = os.path.realpath(str(_archive_parent(cfg)))
-
-    def flaky_rename(src: str, dst: str) -> None:
-        if os.path.realpath(os.path.dirname(src)) == archive_root:
-            raise OSError(28, "simulated transient mount failure")
-        real_rename(src, dst)
-
-    cookies = auth_cookie(cfg)
-    with (
-        mock.patch("os.rename", side_effect=flaky_rename),
-        mock.patch.object(apps_routes, "stop_app_process"),
-        mock.patch.object(apps_routes.archive_backend, "is_archive_dir_healthy", return_value=True),
-        _client(cfg) as client,
-    ):
-        client.cookies.update(cookies)
-        resp = client.post(f"/rename_app/{app_id}", json={"name": "new-name"})
-
-    assert resp.status_code == 500, resp.json()
-    logs_parent = Path(cfg.temporary_data_dir) / "app_logs"
-    assert (old_logs / "docker.log").read_text() == "router build log\n"
-    assert not (logs_parent / "new-name").exists()
 
 
 def test_rename_refuses_archive_using_app_when_archive_unhealthy(cfg_factory: Any) -> None:

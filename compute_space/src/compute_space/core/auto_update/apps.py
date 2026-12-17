@@ -25,7 +25,6 @@ from compute_space.core.auto_update.app_config import AppUpdateResult
 from compute_space.core.auto_update.app_config import record_app_last_run
 from compute_space.core.containers import append_text_log
 from compute_space.core.containers import archive_old_log
-from compute_space.core.containers import ensure_log_dir
 from compute_space.core.containers import log_timestamp
 from compute_space.core.containers import stop_app_process
 from compute_space.core.git_ops import get_head_sha
@@ -119,7 +118,6 @@ async def auto_update_app(app_id: str, config: Config) -> AppUpdateResult:
 
     log_file = app_log_path(name, config)
     try:
-        ensure_log_dir(log_file)
         ts = log_timestamp(log_file)
         archive_old_log(log_file, ts=ts)
         archive_old_log(app_container_log_path(name, config), ts=ts)

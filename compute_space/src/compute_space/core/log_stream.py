@@ -24,7 +24,7 @@ import os
 from collections.abc import AsyncIterator
 
 from compute_space.core.containers import _ANSI_RE
-from compute_space.core.containers import open_read_log
+from compute_space.core.containers import open_log_fd
 from compute_space.core.process_stream import stream_process_lines
 from compute_space.db.connection import get_db
 
@@ -52,7 +52,7 @@ def _tail_argv(build_log_path: str, *, follow: bool) -> list[str]:
 def _open_build_log(build_log_path: str) -> int | None:
     """Pin the build log before tail starts; missing logs and symlinks are not tailed."""
     try:
-        return open_read_log(build_log_path)
+        return open_log_fd(build_log_path)
     except FileNotFoundError:
         return None
     except OSError as e:

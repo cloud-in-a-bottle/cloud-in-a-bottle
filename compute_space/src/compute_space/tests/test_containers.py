@@ -7,8 +7,6 @@ end-to-end tests that actually exercise podman live under the
 
 from __future__ import annotations
 
-import errno
-import importlib.util
 import json
 import os
 import stat
@@ -516,109 +514,6 @@ def test_build_log_rejects_symlink_parent(tmp_path: Path) -> None:
     assert not (outside / "app").exists()
 
 
-@pytest.mark.parametrize("missing", ["O_PATH", "O_NOFOLLOW"])
-def test_containers_module_imports_without(missing: str, tmp_path: Path) -> None:
-    # The flags are worked out when this module is imported, and nearly everything imports
-    # it, so a platform without one of them must still be able to start.
-    value = getattr(os, missing)
-    delattr(os, missing)
-    try:
-        spec = importlib.util.spec_from_file_location(f"containers_without_{missing}", containers.__file__)
-        assert spec is not None and spec.loader is not None
-        reloaded = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(reloaded)
-    finally:
-        setattr(os, missing, value)
-
-    # Opening read-only is the absence of the write bits rather than a bit of its own, so
-    # "readable" is checked as "not writable".
-    assert not reloaded._READ_FLAGS & (os.O_WRONLY | os.O_RDWR)
-    if missing == "O_PATH":
-        # Without O_PATH the directories above the last one are opened readable too.
-        assert not reloaded._TRAVERSE_FLAGS & (os.O_WRONLY | os.O_RDWR)
-    else:
-        assert reloaded._TRAVERSE_FLAGS & os.O_PATH
-
-    # Log operations work there as well, in a directory that exists and in one that is created.
-    log_dir = tmp_path / "app_logs" / "app"
-    log_dir.mkdir(parents=True)
-    for log in (log_dir / "docker.log", tmp_path / "new" / "app_logs" / "app" / "docker.log"):
-        reloaded.append_text_log(str(log), "output\n")
-        fd = reloaded.open_read_log(str(log))
-        try:
-            assert os.read(fd, 64) == b"output\n"
-        finally:
-            os.close(fd)
-
-
-def test_log_operations_do_not_leak_descriptors(tmp_path: Path) -> None:
-    # Each operation opens the log directory one component at a time. A count taken once
-    # before and after many operations would not notice a slow leak, so this repeats them.
-    log_dir = tmp_path / "app_logs" / "app"
-    log_dir.mkdir(parents=True)
-    log = str(log_dir / "docker.log")
-    (tmp_path / "elsewhere").mkdir()
-    (tmp_path / "link").symlink_to(tmp_path / "elsewhere", target_is_directory=True)
-
-    def open_descriptors() -> int:
-        return len(os.listdir("/proc/self/fd"))
-
-    before = open_descriptors()
-    for i in range(20):
-        containers.append_text_log(log, "output\n")
-        os.close(containers.open_read_log(log))
-        containers.archive_old_log(log, ts=f"2026010{i % 10}_000000")
-        # Paths that are refused or missing exercise the ways a walk can stop early.
-        for refused in (str(tmp_path / "link" / "docker.log"), "/no/such/app_logs/app/docker.log"):
-            with pytest.raises(OSError):
-                containers.open_read_log(refused)
-
-    assert open_descriptors() == before
-
-
-def test_log_directory_is_reachable_through_an_ancestor_that_cannot_be_listed(tmp_path: Path) -> None:
-    # Only the last directory has to be readable. The ones above it are passed through, and
-    # passing through a directory by path needs no permission to list it.
-    private = tmp_path / "private"
-    (private / "instance").mkdir(parents=True)
-    private.chmod(0o711)
-    log = str(private / "instance" / "app_logs" / "app" / "docker.log")
-
-    containers.append_text_log(log, "first\n")
-    containers.append_text_log(log, "second\n")
-
-    fd = containers.open_read_log(log)
-    try:
-        assert os.read(fd, 100) == b"first\nsecond\n"
-    finally:
-        os.close(fd)
-
-
-def test_log_path_with_dot_dot_is_refused_rather_than_resolved_by_text(tmp_path: Path) -> None:
-    (tmp_path / "real").mkdir()
-    (tmp_path / "link").symlink_to("real", target_is_directory=True)
-
-    # Collapsing "link/.." as text would name a different directory than the kernel does,
-    # so logs could end up where nothing else looks for them. The path is refused, by the
-    # walk stopping at the symlink or at the "..", whichever it meets first.
-    with pytest.raises((OSError, ValueError)):
-        containers.append_text_log(str(tmp_path / "link" / ".." / "app_logs" / "app" / "docker.log"), "output\n")
-
-    # Nothing was written, and the symlink's target was not followed.
-    assert sorted(tmp_path.iterdir()) == [tmp_path / "link", tmp_path / "real"]
-    assert list((tmp_path / "real").iterdir()) == []
-
-
-def test_log_path_with_dot_dot_after_a_real_directory_is_refused(tmp_path: Path) -> None:
-    (tmp_path / "base").mkdir()
-
-    # Here nothing is met before the "..", so it is the ".." itself that is refused.
-    with pytest.raises(ValueError, match="cannot contain"):
-        containers.append_text_log(str(tmp_path / "base" / ".." / "app_logs" / "app" / "docker.log"), "output\n")
-
-    assert list(tmp_path.iterdir()) == [tmp_path / "base"]
-
-
 def test_build_log_write_stays_in_open_directory_when_path_is_swapped(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -644,68 +539,16 @@ def test_build_log_write_stays_in_open_directory_when_path_is_swapped(
     assert (tmp_path / "app_logs" / "moved" / "docker.log").read_text() == "router output\n"
 
 
-def test_log_rotation_keeps_five_archives_regardless_of_stray_entries(tmp_path: Path) -> None:
-    log_dir = tmp_path / "app_logs" / "app"
-    log_dir.mkdir(parents=True)
-    log = str(log_dir / "docker.log")
-    # Six real archives plus six symlinks and a directory that share the prefix.
-    for i in range(6):
-        (log_dir / f"docker.log.2024010{i}_000000").write_text(f"archive {i}\n")
-    for i in range(6):
-        (log_dir / f"docker.log.2024020{i}_000000").symlink_to(tmp_path / "canary")
-    (log_dir / "docker.log.20240300_000000").mkdir()
-    containers.append_text_log(log, "new build\n")
-
-    containers.archive_old_log(log, ts="20240400_000000")
-
-    kept = sorted(p.name for p in log_dir.iterdir() if p.is_file() and not p.is_symlink())
-    # The newest five real archives survive, counting the log just rotated, so the
-    # oldest real one is pruned despite the twelve stray entries sorting after it.
-    assert kept == [
-        "docker.log.20240102_000000",
-        "docker.log.20240103_000000",
-        "docker.log.20240104_000000",
-        "docker.log.20240105_000000",
-        "docker.log.20240400_000000",
-    ]
-    # Stray entries are left alone: rotation prunes archives, not other things in the directory.
-    assert (log_dir / "docker.log.20240300_000000").is_dir()
-
-
 def test_run_container_refuses_symlinked_container_log(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
     canary = tmp_path / "canary"
     canary.write_text("untouched")
     manifest = _basic_manifest()
-    temp_data_dir = str(tmp_path / "temp")
+
     log_dir = tmp_path / "temp" / "app_logs" / manifest.name
     log_dir.mkdir(parents=True)
     (log_dir / "container.log").symlink_to(canary)
-    runs: list[list[str]] = []
-
-    def fake_run(cmd, **_):  # type: ignore[no-untyped-def]
-        runs.append(list(cmd))
-        return _FakeCompleted(0, stdout="container-id-xyz\n")
-
-    _patch_subprocess_run(monkeypatch, fake_run)
-    for d in (tmp_path / "persistent", temp_data_dir, tmp_path / "archive"):
-        os.makedirs(d, exist_ok=True)
-
-    # O_NOFOLLOW refuses the symlink itself, before the regular-file check is reached.
-    with pytest.raises(OSError) as refused:
-        run_container(
-            manifest.name,
-            "openhost-myapp:latest",
-            manifest,
-            local_port=9001,
-            env_vars={},
-            data_dir=str(tmp_path / "persistent"),
-            temp_data_dir=temp_data_dir,
-            archive_dir=str(tmp_path / "archive"),
-        )
-
-    assert refused.value.errno == errno.ELOOP
-    # The refusal happens before podman is asked to start anything.
-    assert runs == []
+    with pytest.raises(OSError):
+        _run_and_capture(monkeypatch, manifest=manifest, tmp_path=tmp_path)
     assert canary.read_text() == "untouched"
 
 

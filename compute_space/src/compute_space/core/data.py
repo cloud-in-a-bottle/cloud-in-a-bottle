@@ -5,19 +5,19 @@ import secrets as secrets_mod
 import shutil
 import stat
 import subprocess
+from pathlib import Path
 
 from compute_space.core.app_checkouts import app_checkout_dir
 from compute_space.core.containers import ROUTER_GATEWAY_HOST
 from compute_space.core.containers import ROUTER_LOOPBACK_HOST
 from compute_space.core.containers import app_data_dir
-from compute_space.core.containers import app_log_dir
 from compute_space.core.containers import app_temp_data_dir
 from compute_space.core.containers import log_dir_fd
 from compute_space.core.logging import logger
 from compute_space.core.manifest import AppManifest
 
 
-def rmtree_with_sudo_fallback(path: str, *, raise_on_failure: bool = False, allow_sudo_fallback: bool = True) -> None:
+def rmtree_with_sudo_fallback(path: str, *, raise_on_failure: bool = False) -> None:
     """Remove a directory tree, falling back to ``sudo -n rm -rf``.
 
     The fast path is ``shutil.rmtree`` with an onexc hook that chmods
@@ -27,55 +27,27 @@ def rmtree_with_sudo_fallback(path: str, *, raise_on_failure: bool = False, allo
     With ``raise_on_failure=False`` both stages log and swallow errors
     so cleanup failures can't block the deprovision flow.  With
     ``raise_on_failure=True`` the error re-raises.
-
-    ``allow_sudo_fallback=False`` leaves out the fallback, for a ``path``
-    that only means something to this process (such as one through an
-    open descriptor): the fallback runs in another process that cannot
-    see it, and ``rm -f`` would report success over a path it never found.
     """
     if not os.path.exists(path):
         return
 
     def _make_writable_and_retry(func, err_path, _exc):  # type: ignore[no-untyped-def]
-        # Unlinking an entry needs write permission on the directory holding it; emptying a
-        # directory needs it on the directory itself.  Git clones leave read-only directories
-        # as well as read-only files.  The entry is never followed: changing the mode of what
-        # a symlink points at would change an unrelated file, so only an entry that is not a
-        # symlink has its own mode changed, and then only for the directories shutil opens.
+        # Unlinking a file needs write perms on the parent directory, not
+        # the file itself — so chmod both.  Git clones leave read-only
+        # dirs as well as read-only files.
+        os.chmod(err_path, stat.S_IRWXU)
         parent = os.path.dirname(err_path)
         if parent and parent != err_path:
             try:
                 os.chmod(parent, stat.S_IRWXU)
             except OSError:
                 pass
-        if func is os.open:
-            # Emptying a directory rather than removing an entry: shutil has already given up
-            # on this directory by the time the hook runs, and a hook that returns leaves it
-            # and everything in it behind. Returning is therefore not a retry; the error is
-            # raised so that the caller's sudo fallback can remove the tree instead.
-            #
-            # Only a real directory has its mode changed. A symlink there is not followed, and
-            # is not chmodded either: chmod without following a link is not supported everywhere,
-            # and where it is not, it raises something other than an OSError, which would
-            # escape the caller.
-            try:
-                info = os.lstat(err_path)
-            except OSError:
-                info = None
-            if info is not None and stat.S_ISDIR(info.st_mode):
-                os.chmod(err_path, stat.S_IRWXU)
-            raise _exc
         func(err_path)
 
     try:
         shutil.rmtree(path, onexc=_make_writable_and_retry)
         return
     except OSError as rmtree_err:
-        if not allow_sudo_fallback:
-            if raise_on_failure:
-                raise
-            logger.warning("Could not remove data dir {}: {}", path, rmtree_err)
-            return
         logger.warning(
             "rmtree failed on {} ({}), falling back to sudo rm -rf",
             path,
@@ -214,51 +186,16 @@ def make_data_dirs_and_env_vars(
     return env_vars
 
 
-def remove_router_log_dir(log_dir: str) -> None:
-    """Delete an app's router log directory without following a symlink in its path.
-
-    ``rmtree`` resolves a path from its root again, so it cannot be handed the log
-    directory's own path: a symlink swapped in after a check would be followed.  The log
-    parent is pinned by descriptor instead (refusing symlinks at any level) and the
-    removal is given a path through that descriptor, ``/proc/self/fd/<n>/<app>``, whose
-    last part is looked up inside the pinned directory.  No name above the app's own
-    directory is resolved again.  A symlink in place of the app's directory is refused
-    rather than followed, so nothing outside the log parent can be removed.  A missing
-    directory is not an error.
-
-    There is no privileged fallback here, because a path through a descriptor means
-    nothing to another process.  Something the router cannot remove itself is reported
-    and left in place rather than assumed removed.
-    """
-    parent, name = os.path.split(log_dir)
-    try:
-        with log_dir_fd(parent) as parent_fd:
-            if _is_symlink_at(parent_fd, name):
-                raise OSError(f"Refusing to remove {log_dir}: it is a symlink")
-            rmtree_with_sudo_fallback(
-                os.path.join(f"/proc/self/fd/{parent_fd}", name),
-                allow_sudo_fallback=False,  # the pinned path means nothing to another process
-            )
-    except FileNotFoundError:
-        return  # the parent or the app's directory is already gone
-    except (OSError, ValueError) as e:
-        # ValueError is a path the walk refuses, such as one containing "..". The data root
-        # is checked for that when directories are created, so this is not expected; it is
-        # reported rather than raised, so removing an app does not stop halfway through.
-        logger.warning("Could not remove log directory {}: {}", log_dir, e)
-
-
-def _is_symlink_at(dir_fd: int, name: str) -> bool:
-    try:
-        return stat.S_ISLNK(os.stat(name, dir_fd=dir_fd, follow_symlinks=False).st_mode)
-    except FileNotFoundError:
-        return False
-
-
 def deprovision_temp_data(app_name: str, temp_data_dir: str) -> None:
     """Remove the app's checkout, router logs and temp dir. Persistent data is not touched."""
     rmtree_with_sudo_fallback(os.path.join(temp_data_dir, "app_temp_data", app_name))
-    remove_router_log_dir(app_log_dir(app_name, temp_data_dir))
+    try:
+        with log_dir_fd(Path(temp_data_dir) / "app_logs") as parent:
+            shutil.rmtree(app_name, dir_fd=parent)
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        logger.warning("Could not remove logs for {}: {}", app_name, exc)
     rmtree_with_sudo_fallback(app_checkout_dir(temp_data_dir, app_name))
 
 

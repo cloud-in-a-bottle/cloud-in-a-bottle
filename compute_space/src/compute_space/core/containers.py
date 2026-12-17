@@ -18,15 +18,12 @@ via ``--add-host`` so existing Dockerfiles keep resolving.
 
 from __future__ import annotations
 
-import ctypes
-import errno
 import json
 import os
 import re
 import sqlite3
 import stat
 import subprocess
-from collections.abc import Callable
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC
@@ -159,137 +156,48 @@ def app_log_dir(app_name: str, temp_data_dir: str) -> str:
     return os.path.join(temp_data_dir, "app_logs", app_name)
 
 
-def ensure_log_dir(log_file: str) -> None:
-    with _log_directory(log_file, create=True):
-        pass
-
-
 @contextmanager
-def _log_directory(log_file: str, *, create: bool = False) -> Iterator[int]:
-    """Open the directory holding ``log_file``, one component at a time, so a directory swapped in after a check cannot redirect a later open.
-
-    Each component is opened without following symlinks, so a symlink at any level is refused.
-    The directories above the last one are only passed through, so they are opened with
-    ``O_PATH``, which needs no more permission than looking through them by path does. Only
-    the last directory, the one files are opened and listed in, needs to be readable.
-    """
-    # ``..`` is refused rather than collapsed: collapsing is text manipulation, while the
-    # kernel resolves ``..`` against what a symlink points at, so the two can name different
-    # directories and logs would end up somewhere other code never looks. The configured
-    # data directory is checked for ``..`` when it is loaded, so this is not reached for it.
-    directory = Path(log_file).parent
-    parts = directory.parts[bool(directory.anchor) :]
-    if ".." in parts:
-        raise ValueError(f"Log path cannot contain '..': {log_file}")
-    fd = os.open(directory.anchor or ".", _TRAVERSE_FLAGS)
+def log_dir_fd(directory: Path, *, create: bool = False) -> Iterator[int]:
+    """Walk one component at a time so a directory swap cannot redirect a later open."""
+    flags = getattr(os, "O_PATH", os.O_RDONLY) | os.O_DIRECTORY | os.O_NOFOLLOW
+    fd = os.open(directory.anchor or ".", flags)
     try:
-        for part in parts:
-            child = _open_component(fd, part, create=create)
+        for part in directory.parts[1 if directory.anchor else 0 :]:
+            try:
+                child = os.open(part, flags, dir_fd=fd)
+            except FileNotFoundError:
+                if not create:
+                    raise
+                try:
+                    os.mkdir(part, mode=0o700, dir_fd=fd)
+                except FileExistsError:
+                    pass  # Concurrent creation; the open below still checks the type.
+                child = os.open(part, flags, dir_fd=fd)
             os.close(fd)
             fd = child
-        # Opening a readable descriptor relative to an O_PATH descriptor needs Linux 6.8 or
-        # later. Where that is not possible the last directory is opened as it was before,
-        # by walking to it with readable descriptors, which needs every directory above it
-        # to be readable as well.
-        try:
-            last = os.open(".", _READ_FLAGS, dir_fd=fd)
-        except OSError as e:
-            # Only a kernel that cannot use an O_PATH descriptor this way, reported as a bad
-            # descriptor, falls back. A directory that is missing or cannot be read is an
-            # error to pass on, not something to reach by another route.
-            if e.errno != errno.EBADF:
-                raise
-            last = _open_readable_walk(directory)
+        readable = os.open(".", os.O_RDONLY | os.O_DIRECTORY, dir_fd=fd)
         os.close(fd)
-        fd = last
+        fd = readable
         yield fd
     finally:
         os.close(fd)
 
 
-# Linux is what the router runs on. Elsewhere these may be missing, and this module is
-# imported by nearly everything, so a missing one must not stop the import: there the
-# directories above the last one are opened readable, as the last one always is.
-_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
-_TRAVERSE_FLAGS = os.O_DIRECTORY | _NOFOLLOW | getattr(os, "O_PATH", os.O_RDONLY)
-_READ_FLAGS = os.O_RDONLY | os.O_DIRECTORY | _NOFOLLOW
-
-
-def _open_component(parent_fd: int, part: str, *, create: bool) -> int:
-    """Open ``part`` inside the directory open as ``parent_fd``, creating ``part`` as a private directory if asked.
-
-    ``parent_fd`` is left open whether this succeeds or fails: the caller owns it, and
-    closes it, so that a walk that stops partway leaves nothing open and does not close
-    anything twice.
-    """
+def open_log_fd(log_file: str, *, append: bool = False) -> int:
+    flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND if append else os.O_RDONLY
+    with log_dir_fd(Path(log_file).parent, create=append) as log_fd:
+        fd = os.open(os.path.basename(log_file), flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600, dir_fd=log_fd)
     try:
-        return os.open(part, _TRAVERSE_FLAGS, dir_fd=parent_fd)
-    except FileNotFoundError:
-        if not create:
-            raise
-        try:
-            os.mkdir(part, mode=0o700, dir_fd=parent_fd)
-        except FileExistsError:
-            pass  # Concurrent creation; the open below still checks the type.
-        return os.open(part, _TRAVERSE_FLAGS, dir_fd=parent_fd)
-
-
-def _open_readable_walk(directory: Path) -> int:
-    """Open ``directory`` by walking to it with readable descriptors, for a kernel that cannot open relative to an O_PATH descriptor."""
-    fd = os.open(directory.anchor or ".", _READ_FLAGS)
-    try:
-        for part in directory.parts[bool(directory.anchor) :]:
-            child = os.open(part, _READ_FLAGS, dir_fd=fd)
-            os.close(fd)
-            fd = child
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError(f"Refusing non-regular log file: {log_file}")
         return fd
     except BaseException:
         os.close(fd)
         raise
-
-
-@contextmanager
-def log_dir_fd(log_dir: str, *, create: bool = False) -> Iterator[int]:
-    """Hold an app's log directory open, refusing symlinks anywhere in the path.
-
-    Operations that act on the directory itself (removing or renaming it) must keep
-    this handle open for the whole operation and work relative to it, because the
-    removal and rename helpers that take paths resolve those paths again.
-    """
-    dummy_log = os.path.join(log_dir, "docker.log")
-    with _log_directory(dummy_log, create=create) as log_fd:
-        yield log_fd
 
 
 def open_text_log(log_file: str) -> TextIO:
-    """Open a router log for append without following symlinks or blocking on a FIFO."""
-    with _log_directory(log_file, create=True) as log_fd:
-        fd = os.open(
-            os.path.basename(log_file),
-            os.O_WRONLY | os.O_CREAT | os.O_APPEND | _NOFOLLOW | os.O_NONBLOCK,
-            0o600,
-            dir_fd=log_fd,
-        )
-    try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
-            raise OSError(f"Refusing non-regular log file: {log_file}")
-        return os.fdopen(fd, "a")
-    except BaseException:
-        os.close(fd)
-        raise
-
-
-def open_read_log(log_file: str) -> int:
-    """Return a regular log fd anchored to its router-owned directory, never a symlink."""
-    with _log_directory(log_file) as log_fd:
-        fd = os.open(os.path.basename(log_file), os.O_RDONLY | _NOFOLLOW | os.O_NONBLOCK, dir_fd=log_fd)
-    try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
-            raise OSError(f"Refusing non-regular log file: {log_file}")
-        return fd
-    except BaseException:
-        os.close(fd)
-        raise
+    return os.fdopen(open_log_fd(log_file, append=True), "a")
 
 
 def append_text_log(log_file: str, text: str) -> None:
@@ -308,7 +216,7 @@ _MAX_LOG_FILES = 5
 def log_timestamp(log_file: str) -> str | None:
     """Return a timestamp string from a log file's mtime, or None if the file is absent/empty."""
     try:
-        with _log_directory(log_file) as log_fd:
+        with log_dir_fd(Path(log_file).parent) as log_fd:
             info = os.stat(os.path.basename(log_file), dir_fd=log_fd, follow_symlinks=False)
     except FileNotFoundError:
         return None
@@ -326,7 +234,7 @@ def archive_old_log(log_file: str, ts: str | None = None) -> None:
     session share a timestamp).  Falls back to the file's own mtime.
     """
     try:
-        with _log_directory(log_file) as log_fd:
+        with log_dir_fd(Path(log_file).parent) as log_fd:
             name = os.path.basename(log_file)
             info = os.stat(name, dir_fd=log_fd, follow_symlinks=False)
             if not stat.S_ISREG(info.st_mode):
@@ -336,56 +244,12 @@ def archive_old_log(log_file: str, ts: str | None = None) -> None:
             if ts is None:
                 ts = datetime.fromtimestamp(info.st_mtime, tz=UTC).strftime("%Y%m%d_%H%M%S")
             os.rename(name, f"{name}.{ts}", src_dir_fd=log_fd, dst_dir_fd=log_fd)
-            # Only real archived logs count towards the limit, so a stray symlink or
-            # directory sharing the prefix cannot push a real archive out early.
-            archived = []
-            for entry in os.listdir(log_fd):
-                try:
-                    info = os.stat(entry, dir_fd=log_fd, follow_symlinks=False)
-                except FileNotFoundError:
-                    continue
-                if entry.startswith(name + ".") and stat.S_ISREG(info.st_mode):
-                    archived.append(entry)
-            for old in sorted(archived)[:-_MAX_LOG_FILES]:
-                try:
+            archived = sorted(f for f in os.listdir(log_fd) if f.startswith(name + "."))
+            for old in archived[:-_MAX_LOG_FILES]:
+                if stat.S_ISREG(os.stat(old, dir_fd=log_fd, follow_symlinks=False).st_mode):
                     os.unlink(old, dir_fd=log_fd)
-                except FileNotFoundError:
-                    pass
     except FileNotFoundError:
         return
-
-
-def rename_log_dir(parent_fd: int, old_name: str, new_name: str) -> None:
-    """Rename a log directory inside the directory open as ``parent_fd``, unless ``new_name`` exists.
-
-    This is a single step that either renames or finds the new name taken, so there is no gap
-    between checking for the new name and using it.  ``os.rename`` would instead silently
-    replace an empty directory that appeared under the new name in between.
-    """
-    result = _renameat2()(
-        ctypes.c_int(parent_fd),
-        old_name.encode(),
-        ctypes.c_int(parent_fd),
-        new_name.encode(),
-        ctypes.c_uint(_RENAME_NOREPLACE),
-    )
-    if result != 0:
-        errno_ = ctypes.get_errno()
-        raise OSError(errno_, os.strerror(errno_), new_name)
-
-
-_RENAME_NOREPLACE = 1
-
-
-def _renameat2() -> Callable[..., int]:
-    # Looked up when a rename is asked for rather than when this module is imported:
-    # this module is imported everywhere, and a libc without renameat2 (macOS, musl)
-    # must not stop the router from starting over a rename it may never perform.
-    libc = ctypes.CDLL(None, use_errno=True)
-    try:
-        return libc.renameat2
-    except AttributeError:
-        raise OSError(errno.ENOSYS, "renaming without replacing an existing directory is not supported here") from None
 
 
 def _is_build_cache_corrupt(output: str) -> bool:
@@ -601,11 +465,7 @@ def run_container(
     # max-file is not supported by podman's k8s-file driver; archiving is
     # handled by the reload route before run_container is called.
     # max-size=1mb is kept as a safety net against unbounded growth between reloads.
-    # Podman opens ``path`` by name when the container starts, not through an fd, so this
-    # open only shows the file is a regular one rather than a symlink at this moment; it
-    # does not cover what Podman resolves later.  That rests on the log directory being
-    # outside every directory mounted into an app, so app code cannot swap the file in
-    # between.
+    # Podman reopens this path by name, so it must stay outside all app mounts.
     container_log_file = os.path.join(app_log_dir(app_name, temp_data_dir), "container.log")
     os.makedirs(app_temp_dir, exist_ok=True)
     with open_text_log(container_log_file):
@@ -1026,7 +886,7 @@ def get_docker_logs(
 
     log_file = app_build_log_path(app_name, temp_data_dir)
     try:
-        with os.fdopen(open_read_log(log_file)) as f:
+        with os.fdopen(open_log_fd(log_file)) as f:
             parts.append(f.read())
     except FileNotFoundError:
         pass
