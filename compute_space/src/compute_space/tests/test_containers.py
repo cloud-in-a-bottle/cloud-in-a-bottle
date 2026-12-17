@@ -8,6 +8,7 @@ end-to-end tests that actually exercise podman live under the
 from __future__ import annotations
 
 import errno
+import importlib.util
 import json
 import os
 import stat
@@ -513,6 +514,30 @@ def test_build_log_rejects_symlink_parent(tmp_path: Path) -> None:
     with pytest.raises(OSError):
         containers._append_log("app", str(tmp_path), "malicious\n")
     assert not (outside / "app").exists()
+
+
+@pytest.mark.parametrize("missing", ["O_PATH", "O_NOFOLLOW"])
+def test_containers_module_imports_without(missing: str) -> None:
+    # The flags are worked out when this module is imported, and nearly everything imports
+    # it, so a platform without one of them must still be able to start.
+    value = getattr(os, missing)
+    delattr(os, missing)
+    try:
+        spec = importlib.util.spec_from_file_location(f"containers_without_{missing}", containers.__file__)
+        assert spec is not None and spec.loader is not None
+        reloaded = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(reloaded)
+    finally:
+        setattr(os, missing, value)
+
+    # Opening read-only is the absence of the write bits rather than a bit of its own, so
+    # "readable" is checked as "not writable".
+    assert not reloaded._READ_FLAGS & (os.O_WRONLY | os.O_RDWR)
+    if missing == "O_PATH":
+        # Without O_PATH the directories above the last one are opened readable too.
+        assert not reloaded._TRAVERSE_FLAGS & (os.O_WRONLY | os.O_RDWR)
+    else:
+        assert reloaded._TRAVERSE_FLAGS & os.O_PATH
 
 
 def test_log_operations_do_not_leak_descriptors(tmp_path: Path) -> None:

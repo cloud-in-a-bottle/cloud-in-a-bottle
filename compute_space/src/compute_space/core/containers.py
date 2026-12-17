@@ -207,8 +207,11 @@ def _log_directory(log_file: str, *, create: bool = False) -> Iterator[int]:
         os.close(fd)
 
 
-_TRAVERSE_FLAGS = os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW
-_READ_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+# Linux is what the router runs on. Elsewhere these may be missing, and this module is
+# imported by nearly everything, so a missing one must not stop the import: there the
+# directories above the last one are opened readable, as the last one always is.
+_TRAVERSE_FLAGS = os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_PATH", os.O_RDONLY)
+_READ_FLAGS = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
 
 
 def _open_component(parent_fd: int, part: str, *, create: bool) -> int:
