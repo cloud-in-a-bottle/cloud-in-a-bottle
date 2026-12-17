@@ -62,6 +62,7 @@ from compute_space.web.routes.api.services_v2 import api_services_v2_routes
 from compute_space.web.routes.api.settings import api_settings_routes
 from compute_space.web.routes.api.system import system_routes
 from compute_space.web.routes.api.theme import api_theme_routes
+from compute_space.web.routes.api.welcome import api_welcome_routes
 from compute_space.web.routes.docs import docs_routes
 from compute_space.web.routes.pages.apps import pages_apps_routes
 from compute_space.web.routes.pages.login import pages_login_routes
@@ -267,6 +268,7 @@ def create_app(config: Config, dns_provider: InternalDnsProvider, mdns_responder
             api_services_v2_routes,
             api_settings_routes,
             api_theme_routes,
+            api_welcome_routes,
             system_routes,
             identity_routes,
             docs_routes,

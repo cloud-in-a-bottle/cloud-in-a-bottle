@@ -31,6 +31,34 @@ function updateApps(apps) {
     if (statusEl) statusEl.textContent = info.status;
   });
   applyFilter();
+  updateWelcome(byId);
+}
+
+// ─── Welcome panel ───
+//
+// The panel shows the apps the instance was provisioned with. Their state is rendered into data-state (see
+// _components/welcome.html for the states); this keeps it current so "setting up" turns into "ready" while
+// the owner watches. An app without a row yet (still cloning) keeps the state the server rendered.
+
+var STATE_FOR_STATUS = {
+  building: 'installing', starting: 'installing', running: 'running', error: 'failed',
+  stopped: 'stopped', removing: 'stopped'
+};
+
+function updateWelcome(byId) {
+  var panel = document.getElementById('welcome');
+  if (!panel) return;
+  var states = [];
+  panel.querySelectorAll('.welcome-app').forEach(function (el) {
+    var info = byId[el.getAttribute('data-app-id')];
+    if (info && STATE_FOR_STATUS[info.status]) el.dataset.state = STATE_FOR_STATUS[info.status];
+    states.push(el.dataset.state);
+  });
+  if (!states.length) return;
+  var overall = states.indexOf('failed') !== -1 ? 'failed'
+    : states.indexOf('installing') !== -1 ? 'installing'
+    : states.indexOf('stopped') !== -1 ? 'stopped' : 'running';
+  panel.dataset.state = overall;
 }
 
 // ─── Name filter ───

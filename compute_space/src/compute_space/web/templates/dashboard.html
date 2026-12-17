@@ -2,27 +2,19 @@
 {# with context: app_row calls app_url(), which reads `request` to keep app links on the arriving domain + port #}
 {% from "_components/app_row.html" import app_row with context %}
 {% from "_components/button.html" import button %}
-{% from "_components/card.html" import card %}
 {% from "_components/icon.html" import icon %}
 {% from "_components/section.html" import section_head %}
 {% from "_components/empty.html" import empty %}
+{# with context: welcome calls app_url() for the seed app's and the catalog's links #}
+{% from "_components/welcome.html" import welcome with context %}
 
 {% block title_suffix %} - Dashboard{% endblock %}
+{% block head %}<script src="{{ static_url('js/welcome.js') }}" defer></script>{% endblock %}
 
 {% block content %}
-<section class="section section--tiles">
-  {% call section_head("Dashboard") %}{% endcall %}
-
-  <div class="card-grid">
-    {{ card("Browse the catalog", "One-click install ready-made apps.", "Explore catalog",
-            cta_href=app_url(catalog_app_name) if catalog_installed else "/add_app",
-            cta_new_tab=catalog_installed) }}
-    {{ card("Deploy your app", "From your own repo.", "Deploy app",
-            cta_href="/add_app") }}
-    {{ card("Docs and setup", "Learn about your space and creating new apps.", "View docs",
-            cta_href="/docs/") }}
-  </div>
-</section>
+{% if not welcome_dismissed %}
+{{ welcome(seed_apps, zone_domain(), catalog_installed, catalog_app_name) }}
+{% endif %}
 
 <section class="section">
   {% call section_head("Your apps") %}
@@ -33,7 +25,7 @@
              autocomplete="off" aria-label="Filter apps by name">
     </div>
     {% endif %}
-    {{ button("+ New", href="/add_app", variant="accent") }}
+    {{ button("+ New", href="/add_app", variant="accent", id="new-app-btn") }}
   {% endcall %}
 
   {% if apps %}

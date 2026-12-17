@@ -222,54 +222,248 @@ h2.section-title {
 
 /* ── Card ───────────────────────────────────────────────────────────── */
 
-.card-grid {
-  display: grid;
-  gap: var(--space-3);
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-}
+/* ── Welcome panel ──────────────────────────────────────────────────────
+   The dashboard's first-visit panel: a headline, then three steps in a row,
+   the current one outlined. Shown until dismissed (see welcome.js). -- */
 
-.card {
-  display: flex;
-  flex-direction: column;
+.welcome {
+  margin-bottom: var(--space-6);
+  padding: var(--space-6);
   background: var(--bg-surface);
   border: var(--border-w) solid var(--fg-border);
   box-shadow: var(--shadow-card);
 }
 
-.card__body {
-  flex: 1;
+.welcome__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+/* One size above the type scale's largest, for the one line on the dashboard that greets. */
+.welcome__title {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.3;
+}
+
+/* The app's name in the headline, set like a code value on a grey chip. */
+.welcome__app {
+  padding: 1px var(--space-1);
+  background: var(--bg-secondary);
+  border: var(--border-w) solid var(--fg-border);
+  font-size: 16px;
+  font-weight: var(--weight-regular);
+}
+
+.welcome__dismiss {
+  flex: none;
+  padding: 3px 0 0;
+  border: 0;
+  background: none;
+  color: var(--fg-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.welcome__dismiss:hover {
+  color: var(--fg-primary);
+  text-decoration: underline;
+}
+
+.welcome-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+
+.welcome-step {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  min-height: 64px;
-  padding: var(--space-3);
+  padding: var(--space-4);
+  background: var(--bg-primary);
+  border: var(--border-w) solid var(--fg-border);
 }
 
-.card__title {
-  margin: 0;
-  font-size: var(--text-body-md);
+.welcome-step__num {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  background: var(--interactive-primary);
+  border: var(--border-w) solid var(--fg-border);
+  font-size: var(--text-body-sm);
   font-weight: var(--weight-emphasized);
-  line-height: var(--leading-body-md);
 }
 
-.card__desc {
+.welcome-step h3 {
   margin: 0;
-  font-size: var(--text-body-md);
-  line-height: var(--leading-body-sm);
 }
 
-.card__footer {
+.welcome-step p {
+  flex: 1;
+  margin: 0;
+  color: var(--fg-secondary);
+}
+
+.welcome-step .actions {
+  margin-top: var(--space-2);
+}
+
+.welcome-app {
   display: flex;
-  padding: 0 var(--space-3) var(--space-3);
+  flex-direction: column;
+  gap: var(--space-2);
 }
 
-/* The tiles are navigation, and on a phone the tab strip carries Deploy and
-   Docs; the deploy page offers the catalog. Hiding the whole section takes its
-   heading with it rather than leaving a labelled void. */
-@media (max-width: 640px) {
-  .section--tiles {
-    display: none;
+.welcome-app + .welcome-app {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: var(--border-w) solid var(--fg-border);
+}
+
+.welcome-app__name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.welcome-app__error {
+  display: block;
+  margin-top: var(--space-1);
+  font-family: var(--font-mono);
+  font-size: var(--text-body-sm);
+  overflow-wrap: anywhere;
+}
+
+/* Which step is current, and which is done, follows the panel's state. The first step is always done. */
+.welcome-step--done .welcome-step__num {
+  background: var(--interactive-accent);
+}
+
+.welcome[data-state="installing"] [data-current-when~="installing"],
+.welcome[data-state="running"] [data-current-when~="running"],
+.welcome[data-state="failed"] [data-current-when~="failed"],
+.welcome[data-state="stopped"] [data-current-when~="stopped"],
+.welcome[data-state="none"] [data-current-when~="none"] {
+  outline: 2px solid var(--interactive-primary);
+  outline-offset: -1px;
+}
+
+.welcome[data-state="running"] [data-done-when~="running"] .welcome-step__num {
+  background: var(--interactive-accent);
+}
+
+/* Every state's text and button is in the markup; the one matching the state shows. The headline follows
+   the panel's state, the per-app pieces follow their own app's. */
+.welcome [data-when] {
+  display: none;
+}
+
+.welcome[data-state="installing"] > .welcome__head [data-when~="installing"],
+.welcome[data-state="running"] > .welcome__head [data-when~="running"],
+.welcome[data-state="failed"] > .welcome__head [data-when~="failed"],
+.welcome[data-state="stopped"] > .welcome__head [data-when~="stopped"],
+.welcome-app[data-state="installing"] [data-when~="installing"],
+.welcome-app[data-state="running"] [data-when~="running"],
+.welcome-app[data-state="failed"] [data-when~="failed"],
+.welcome-app[data-state="stopped"] [data-when~="stopped"] {
+  display: inline;
+}
+
+.welcome-app[data-state="installing"] p[data-when~="installing"],
+.welcome-app[data-state="running"] p[data-when~="running"],
+.welcome-app[data-state="failed"] p[data-when~="failed"],
+.welcome-app[data-state="stopped"] p[data-when~="stopped"] {
+  display: block;
+}
+
+.welcome-app[data-state="installing"] .btn[data-when~="installing"],
+.welcome-app[data-state="running"] .btn[data-when~="running"],
+.welcome-app[data-state="failed"] .btn[data-when~="failed"],
+.welcome-app[data-state="stopped"] .btn[data-when~="stopped"],
+.welcome-app[data-state="running"] .badge[data-when~="running"],
+.welcome-app[data-state="failed"] .badge[data-when~="failed"],
+.welcome-app[data-state="stopped"] .badge[data-when~="stopped"] {
+  display: inline-flex;
+}
+
+/* "Setting up" in the disabled button: the app-starting page's pulsing squares at badge scale. */
+.pulse {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 2px;
+}
+
+.pulse span {
+  width: 5px;
+  height: 5px;
+  background: currentColor;
+  opacity: 0.7;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pulse span {
+    animation: pulse-dot 1.2s ease-in-out infinite;
   }
+
+  .pulse span:nth-child(2) {
+    animation-delay: 0.2s;
+  }
+
+  .pulse span:nth-child(3) {
+    animation-delay: 0.4s;
+  }
+}
+
+@keyframes pulse-dot {
+  50% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+
+@media (max-width: 640px) {
+  .welcome {
+    padding: var(--space-5) var(--space-4);
+  }
+
+  .welcome-steps {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ── Spotlight ──────────────────────────────────────────────────────────
+   A wash over the page that also drains its colour, with the pointed-at
+   controls lifted above it (welcome.js). The overlay lives inside .layout,
+   the page's stacking context, so the controls can rise above it. -- */
+
+.spotlight-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  background: rgb(18 18 18 / 0.35);
+  backdrop-filter: saturate(0.2);
+  -webkit-backdrop-filter: saturate(0.2);
+  animation: spotlight-in 160ms ease-out;
+}
+
+@keyframes spotlight-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.spotlight-target {
+  position: relative;
+  z-index: 501;
+  outline: 3px solid var(--interactive-accent);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 6px rgb(18 18 18 / 0.35), 0 0 24px rgb(0 0 0 / 0.25);
 }
 
 /* ── App list ───────────────────────────────────────────────────────── */
