@@ -129,6 +129,21 @@ def test_stream_app_logs_running_missing_build_log_shows_container_only(monkeypa
     assert chunks == ["=== Container logs ===", "container a"]
 
 
+def test_stream_app_logs_refuses_symlinked_build_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    canary = tmp_path / "private"
+    canary.write_text("secret")
+    build = tmp_path / "docker.log"
+    build.symlink_to(canary)
+    _fake_state(monkeypatch, lambda: ("running", None))
+
+    async def fail_tail(*_args, **_kwargs) -> AsyncIterator[bytes]:  # type: ignore[no-untyped-def]
+        raise AssertionError("must not tail host files through a symlink")
+        yield b""  # pragma: no cover
+
+    monkeypatch.setattr(log_stream, "stream_process_lines", fail_tail)
+    assert asyncio.run(_collect(stream_app_logs("app-1", str(build)))) == []
+
+
 def test_stream_app_logs_building_then_container_appears(monkeypatch: pytest.MonkeyPatch) -> None:
     async def fake_follow_build(app_id: str, build_log_path: str) -> AsyncIterator[str]:
         for line in ("building...", "more build output"):
