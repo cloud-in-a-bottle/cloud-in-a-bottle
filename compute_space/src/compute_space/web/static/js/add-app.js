@@ -97,6 +97,7 @@ function renderManifest(m, url, storage) {
   }
 
   const wantsAllAppData = m.access_all_app_data;
+  document.getElementById('all-app-data-warning').hidden = !wantsAllAppData;
   const hasFs = m.app_data || m.app_temp_data || wantsAllAppData || m.app_archive || m.sqlite_dbs.length;
   if (hasFs) {
     section('Filesystem Permissions', 'var(--bg-status-warning)');

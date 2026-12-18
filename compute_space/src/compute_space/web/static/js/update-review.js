@@ -100,6 +100,7 @@ function cancelReview() {
 (function() {
   var review = loadReview();
   if (!review) return;
+  document.getElementById('all-app-data-warning').hidden = !review.access_all_app_data;
   renderSettings(review.settings_changed || []);
   renderPermissions(review.permissions_required || []);
   show('review-body');

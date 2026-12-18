@@ -1,0 +1,6 @@
+{% from "_components/notice.html" import notice %}
+{% call notice(tone="error", id="all-app-data-warning", hidden=true) %}
+  <strong>Full access to all app data.</strong> This app can read, change, or delete other apps’ data,
+  including credentials and private files. It may also be able to access host files outside its container.
+  Only grant this permission to apps you fully trust.
+{% endcall %}
