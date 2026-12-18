@@ -519,3 +519,32 @@ def test_seed_apps_deploy_without_default_apps(cfg_with_apps, monkeypatch):
 
 def test_seed_apps_default_to_none():
     assert DefaultConfig().seed_apps == []
+
+
+def test_default_app_ids_match_deployed_non_seed_specs(cfg_with_apps):
+    catalog, santa = "https://github.com/cloud-in-a-bottle/app-catalog", "https://github.com/someone/secret-santa"
+    cfg = cfg_with_apps.evolve(default_apps=[], seed_apps=[santa])
+    sentinel = {catalog: "ok", "secrets_v2": "ok", "file_browser": "failed", santa: "ok"}
+    Path(cfg.default_apps_sentinel_path).write_text(json.dumps({k: {"status": v} for k, v in sentinel.items()}))
+    db = sqlite3.connect(cfg.db_path)
+    db.row_factory = sqlite3.Row
+    try:
+        for port, (name, url) in enumerate(
+            [
+                ("catalog", catalog + "@main"),
+                ("secrets-v2", f"file://{cfg.apps_dir}/secrets_v2"),
+                ("file-browser", f"file://{cfg.apps_dir}/file_browser"),
+                ("secret-santa", santa),
+                ("mine", "https://github.com/someone/mine"),
+            ],
+            start=19000,
+        ):
+            db.execute(
+                "INSERT INTO apps (app_id, name, version, repo_path, repo_url, local_port) VALUES (?, ?, '0.1', '/x', ?, ?)",
+                (name, name, url, port),
+            )
+        apps = db.execute("SELECT * FROM apps").fetchall()
+    finally:
+        db.close()
+
+    assert da.default_app_ids(cfg, apps) == {"catalog", "secrets-v2"}

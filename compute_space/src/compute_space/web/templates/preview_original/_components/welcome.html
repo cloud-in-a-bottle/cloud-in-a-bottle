@@ -1,0 +1,107 @@
+{#- The dashboard's welcome panel, shown until the owner dismisses it. Three steps: the instance, the app the
+    instance was provisioned with (``seed_apps``, from config.seed_apps) and what else the space does. Without
+    a seed app the last two steps are what else the space does and the manual.
+
+    ``data-state`` on the panel is the seed apps' state as a whole (installing, running, failed, stopped) and
+    drives which headline and which per-app text shows; dashboard.js keeps it current from /api/apps, so the
+    panel changes to "ready" without a reload. Every variant is in the markup, hidden by CSS.
+
+    The links in the last step point at controls on the page itself: with scripting, welcome.js lifts the
+    control out of a dimmed page instead of following the link. -#}
+{% from "_components/button.html" import button %}
+
+{%- macro pulse() -%}<span class="pulse" aria-hidden="true"><span></span><span></span><span></span></span>{%- endmacro -%}
+
+{%- macro app_chip(app) -%}<code class="welcome__app">{{ app.name or app.spec.rstrip("/").rsplit("/", 1)[-1] }}</code>{%- endmacro -%}
+
+{%- macro seed_app(app, retry_href) -%}
+<div class="welcome-app" data-seed-spec="{{ app.spec }}"{% if app.app_id %} data-app-id="{{ app.app_id }}"{% endif %}
+     data-state="{{ app.state }}">
+  <h3 class="welcome-app__name">{{ app.name or app_chip(app) }}
+    <span class="badge badge--ok" data-when="running">Ready</span>
+    <span class="badge badge--error" data-when="failed">Install failed</span>
+    <span class="badge" data-when="stopped">Stopped</span>
+  </h3>
+  <p data-when="installing">Your app is installing, it'll be ready shortly!</p>
+  <p data-when="running">It is ready. It opens in a new tab.</p>
+  <p data-when="failed">It could not be installed automatically.
+    {%- if app.install_error %} <span class="welcome-app__error">{{ app.install_error }}</span>{% endif %}</p>
+  <p data-when="stopped">It is installed but not running.</p>
+  <div class="actions">
+    <span class="btn btn--primary" aria-disabled="true" data-when="installing">Setting up {{ pulse() }}</span>
+    {%- if app.name %}
+    <a class="btn btn--primary" href="{{ app_url(app.name) }}" target="_blank" rel="noopener" data-when="running">Open {{ app.name }}</a>
+    <a class="btn" href="/app_detail/{{ app.name }}" data-when="failed stopped">Details</a>
+    {%- else %}
+    <a class="btn btn--primary" href="{{ retry_href }}" data-when="failed">Retry install</a>
+    {%- endif %}
+  </div>
+</div>
+{%- endmacro -%}
+
+{% macro welcome(seed_apps, zone, catalog_installed, catalog_app_name) -%}
+{%- set states = seed_apps | map(attribute="state") | list -%}
+{%- set state = "failed" if "failed" in states else ("installing" if "installing" in states else
+                ("stopped" if "stopped" in states else ("running" if states else "none"))) -%}
+{%- set one = seed_apps | first if seed_apps | length == 1 else none -%}
+<section class="welcome" id="welcome" data-state="{{ state }}" aria-labelledby="welcome-title">
+  <div class="welcome__head">
+    <h2 class="welcome__title" id="welcome-title">Welcome!
+      {%- if not seed_apps %} This is your own instance.
+      {%- elif one %}
+      <span data-when="installing stopped">Your instance is ready, and {{ app_chip(one) }} is on its way.</span>
+      <span data-when="running">Your instance is ready, and so is {{ app_chip(one) }}.</span>
+      <span data-when="failed">Your instance is ready. {{ app_chip(one) }} needs a hand.</span>
+      {%- else %}
+      <span data-when="installing stopped">Your instance is ready, and your apps are on their way.</span>
+      <span data-when="running">Your instance is ready, and so are your apps.</span>
+      <span data-when="failed">Your instance is ready. One of your apps needs a hand.</span>
+      {%- endif %}
+    </h2>
+    <button class="welcome__dismiss" type="button" id="welcome-dismiss">Dismiss</button>
+  </div>
+
+  <div class="welcome-steps">
+    <div class="welcome-step welcome-step--done">
+      <span class="welcome-step__num" aria-hidden="true">1</span>
+      <h3>Your space is up</h3>
+      <p>A <a href="https://cloudinabottle.org" target="_blank" rel="noopener">Cloud in a Bottle</a> instance is a
+        small server that belongs to you, running at <code>{{ zone }}</code>. Bookmark this page to come back to
+        it.</p>
+    </div>
+
+    {%- if seed_apps %}
+    <div class="welcome-step" data-current-when="installing failed stopped" data-done-when="running">
+      <span class="welcome-step__num" aria-hidden="true">2</span>
+      {%- for app in seed_apps %}
+      {{ seed_app(app, "/add_app?repo=" ~ (app.spec | urlencode)) }}
+      {%- endfor %}
+    </div>
+    {%- endif %}
+
+    <div class="welcome-step" data-current-when="{{ 'running' if seed_apps else 'none' }}">
+      <span class="welcome-step__num" aria-hidden="true">{{ 3 if seed_apps else 2 }}</span>
+      <h3>Do more</h3>
+      {#- Without the catalog installed, the deploy page is where it gets installed, so both links go there. -#}
+      <p>Install one-click apps from the
+        {%- if catalog_installed %}
+        <a href="{{ app_url(catalog_app_name) }}" target="_blank" rel="noopener"
+           data-spotlight="#app-list .app-row[data-app-name='{{ catalog_app_name }}']">catalog</a>,
+        {%- else %}
+        <a href="/add_app" data-spotlight=".tabs__tab[href='/add_app'], #new-app-btn">catalog</a>,
+        {%- endif %}
+        or <a href="/add_app" data-spotlight=".tabs__tab[href='/add_app'], #new-app-btn">deploy your own</a> from
+        a git repo.</p>
+    </div>
+
+    {%- if not seed_apps %}
+    <div class="welcome-step">
+      <span class="welcome-step__num" aria-hidden="true">3</span>
+      <h3>Read the manual</h3>
+      <p>The <a href="/docs/" data-spotlight=".tabs__tab[href='/docs/']">manual</a> covers running your instance,
+        keeping its data safe, and building apps for it.</p>
+    </div>
+    {%- endif %}
+  </div>
+</section>
+{%- endmacro %}

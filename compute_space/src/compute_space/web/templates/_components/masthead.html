@@ -1,0 +1,13 @@
+{% macro masthead(display_name, on_dashboard=False) -%}
+<header class="masthead">
+  {%- set logo %}<img class="masthead__logo" src="{{ static_url('img/favicon.svg') }}" width="52" height="36" alt="Cloud in a Bottle">{% endset %}
+  {%- if on_dashboard %}
+  {{ logo }}
+  {%- else %}
+  <a href="/dashboard" title="Back to the dashboard">{{ logo }}</a>
+  {%- endif %}
+  {%- if display_name %}
+  <h1 class="masthead__name">{{ display_name }}</h1>
+  {%- endif %}
+</header>
+{%- endmacro %}

@@ -1,0 +1,50 @@
+{% extends "layout.html" %}
+{# with context: app_row calls app_url(), which reads `request` to keep app links on the arriving domain + port #}
+{% from "_components/app_row.html" import app_row with context %}
+{% from "_components/button.html" import button %}
+{% from "_components/icon.html" import icon %}
+{% from "_components/section.html" import section_head %}
+{% from "_components/empty.html" import empty %}
+{# with context: welcome calls app_url() for the seed app's and the catalog's links #}
+{% from "_components/welcome.html" import welcome with context %}
+
+{% block title_suffix %} - Dashboard{% endblock %}
+{% block head %}<script src="{{ static_url('js/welcome.js') }}" defer></script>{% endblock %}
+
+{% block content %}
+{% if not welcome_dismissed %}
+{{ welcome(seed_apps, zone_domain(), catalog_installed, catalog_app_name) }}
+{% endif %}
+
+<section class="section">
+  {% call section_head("Your apps") %}
+    {% if apps %}
+    <div class="search">
+      {{ icon("search", 14, class_="search__icon") }}
+      <input type="search" id="app-filter" class="search__input" placeholder=" "
+             autocomplete="off" aria-label="Filter apps by name">
+    </div>
+    {% endif %}
+    {{ button("+ New", href="/add_app", variant="accent", id="new-app-btn") }}
+  {% endcall %}
+
+  {% if apps %}
+  <div class="app-list" id="app-list">
+    {% for app in apps %}{{ app_row(app) }}{% endfor %}
+  </div>
+  {{ empty("No apps match that filter.", id="no-matches", hidden=true) }}
+  {% else %}
+  {% call empty() %}No apps deployed yet. <a href="/add_app">Deploy one now.</a>{% endcall %}
+  {% endif %}
+</section>
+
+<script id="page-config" type="application/json">
+{
+  "apiAppsUrl": {% if apps %}"/api/apps"{% else %}null{% endif %}
+}
+</script>
+{#- Preview only: the same hooks as the current dashboard.html. -#}
+<script>document.getElementById('page-config').textContent = '{"apiAppsUrl": null}';</script>
+<script src="{{ static_url('js/dashboard.js') }}"></script>
+{% include "_components/preview_bar.html" %}
+{% endblock %}

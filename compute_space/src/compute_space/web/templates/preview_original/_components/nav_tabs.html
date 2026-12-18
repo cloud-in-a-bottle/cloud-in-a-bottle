@@ -1,0 +1,28 @@
+{#- The compute space's whole navigation, rendered under the banner on every page by layout.html: a strip of
+    text tabs, Dashboard on the left and the rest grouped on the right, with the current page marked. On a
+    phone the strip wraps onto a second line; nothing is hidden and there is no separate phone nav.
+
+    Each tab lists the path prefixes that count as being on it, so a page reached from one (an app's detail
+    page from the dashboard, diagnostics from system info) keeps that tab current. Needs ``request`` in the
+    context, so import it ``with context``. -#}
+{% macro nav_tabs() -%}
+{%- set tabs = [
+  ("Dashboard", "/dashboard", ("/", "/dashboard", "/app_detail", "/update_review")),
+  ("Deploy", "/add_app", ("/add_app",)),
+  ("Docs", "/docs/", ("/docs",)),
+  ("Terminal", "/terminal/", ("/terminal",)),
+  ("System Info", "/system/", ("/system", "/diagnostics")),
+  ("Settings", "/settings", ("/settings",)),
+] -%}
+{%- set path = request.url.path.rstrip("/") or "/" -%}
+<nav class="tabs" aria-label="Pages">
+  {%- for label, href, prefixes in tabs %}
+  {%- set ns = namespace(current=false) %}
+  {%- for prefix in prefixes %}
+    {%- if path == prefix or (prefix != "/" and path.startswith(prefix ~ "/")) %}{% set ns.current = true %}{% endif %}
+  {%- endfor %}
+  <a class="tabs__tab{% if loop.index == 2 %} tabs__tab--first-right{% endif %}" href="{{ href }}"
+     {%- if ns.current %} aria-current="page"{% endif %}>{{ label }}</a>
+  {%- endfor %}
+</nav>
+{%- endmacro %}

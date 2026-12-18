@@ -34,11 +34,12 @@ function updateApps(apps) {
   updateWelcome(byId);
 }
 
-// ─── Welcome panel ───
+// ─── Welcome tour ───
 //
-// The panel shows the apps the instance was provisioned with. Their state is rendered into data-state (see
-// _components/welcome.html for the states); this keeps it current so "setting up" turns into "ready" while
-// the owner watches. An app without a row yet (still cloning) keeps the state the server rendered.
+// The tour shows the apps the instance was provisioned with. Their state is rendered into data-state (see
+// _components/welcome.html for the states); this keeps it current so "installing" turns into "ready" while
+// the owner watches, and welcome.js follows. An app without a row yet (still cloning) keeps the state the
+// server rendered.
 
 var STATE_FOR_STATUS = {
   building: 'installing', starting: 'installing', running: 'running', error: 'failed',
@@ -49,7 +50,7 @@ function updateWelcome(byId) {
   var panel = document.getElementById('welcome');
   if (!panel) return;
   var states = [];
-  panel.querySelectorAll('.welcome-app').forEach(function (el) {
+  panel.querySelectorAll('.tour-seed').forEach(function (el) {
     var info = byId[el.getAttribute('data-app-id')];
     if (info && STATE_FOR_STATUS[info.status]) el.dataset.state = STATE_FOR_STATUS[info.status];
     states.push(el.dataset.state);
@@ -74,6 +75,9 @@ function applyFilter() {
     var hit = !term || row.getAttribute('data-app-name').toLowerCase().indexOf(term) !== -1;
     row.hidden = !hit || row.dataset.gone === '1';
     if (!row.hidden) matches++;
+  });
+  document.querySelectorAll('.app-group').forEach(function(group) {
+    group.hidden = !group.querySelector('.app-row:not([hidden])');
   });
   var empty = document.getElementById('no-matches');
   if (empty) empty.hidden = !term || matches > 0;

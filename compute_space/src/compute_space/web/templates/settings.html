@@ -26,6 +26,16 @@
       </div>
     {% endcall %}
 
+    {% set space_name_extra %}{{ msg(id="space-name-msg", hidden=true) }}{% endset %}
+    {% call field("Space name", "space-name-input", hint="Shown at the top of every page.", extra=space_name_extra) %}
+      <div class="field-row">
+        <input type="text" id="space-name-input" maxlength="60"
+               aria-describedby="space-name-input-hint space-name-msg" placeholder="{{ default_space_name }}"
+               value="{{ saved_space_name or '' }}">
+        {{ button("Save", variant="primary", id="set-space-name-btn", onclick="setSpaceName()", disabled=true) }}
+      </div>
+    {% endcall %}
+
     <hr class="rule">
 
     <div class="field">

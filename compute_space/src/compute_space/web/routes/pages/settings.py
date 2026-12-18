@@ -15,6 +15,9 @@ from compute_space.core.identity_store import get_connect_base_url
 from compute_space.core.identity_store import get_instance_identity
 from compute_space.core.service_interface.provider import ServiceProvider
 from compute_space.core.service_interface.services import list_all_service_providers
+from compute_space.core.settings_store import get_setting
+from compute_space.core.space_name import DEFAULT_SPACE_NAME
+from compute_space.core.space_name import SPACE_NAME_KEY
 from compute_space.core.theme import AppListLayout
 from compute_space.core.theme import Style
 from compute_space.web.auth.auth import require_owner_auth
@@ -59,6 +62,8 @@ async def settings_page(config: NamedDependency[Config], db: NamedDependency[sql
             "styles": list(Style),
             "app_list_layouts": list(AppListLayout),
             "owner_username": read_owner_username(db),
+            "saved_space_name": get_setting(db, SPACE_NAME_KEY),
+            "default_space_name": DEFAULT_SPACE_NAME,
             "connect_imbue_available": bool(get_connect_base_url(db)),
             "connect_imbue_connected": get_instance_identity(db, config) is not None,
             "page_data": decode_json(encode_json(data)),

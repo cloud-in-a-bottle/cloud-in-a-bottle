@@ -116,7 +116,7 @@ body {
   padding-top: var(--space-8);
 }
 
-/* Terminal and logs are viewers -- they want the window, not the column. */
+/* Logs is a viewer: it wants the window, not the column. */
 .layout--full {
   max-width: none;
 }

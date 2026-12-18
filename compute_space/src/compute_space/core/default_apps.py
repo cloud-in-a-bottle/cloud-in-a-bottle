@@ -20,6 +20,7 @@ import shutil
 import sqlite3
 import tempfile
 import threading
+from collections.abc import Sequence
 from typing import Any
 
 import attr
@@ -288,3 +289,16 @@ def deploy_default_apps(config: Config, db: sqlite3.Connection) -> list[DefaultA
             logger.warning("default_apps: {} failed (attempt {}): {}", o.name, o.attempts, o.error)
 
     return outcomes
+
+
+def default_app_ids(config: Config, apps: Sequence[sqlite3.Row]) -> set[str]:
+    """The ``app_id``s of ``apps`` Bottle installed as default apps, per the sentinel (seed apps are the owner's).
+
+    An app matches the spec it was installed from, ignoring any ``@ref`` on either side.
+    """
+    urls = {
+        (spec if _is_remote_url(spec) else f"file://{os.path.join(config.apps_dir, spec)}").partition("@")[0]
+        for spec, entry in _load_sentinel(config.default_apps_sentinel_path).items()
+        if entry.get("status") == "ok" and spec not in config.seed_apps
+    }
+    return {app["app_id"] for app in apps if app["repo_url"] and app["repo_url"].partition("@")[0] in urls}

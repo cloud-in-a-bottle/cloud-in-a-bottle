@@ -39,7 +39,6 @@ from .conftest import _make_test_config
 # Every tab, in order, as (label, href) pairs.
 TABS = (
     ("Dashboard", "/dashboard"),
-    ("Deploy", "/add_app"),
     ("Docs", "/docs/"),
     ("Terminal", "/terminal/"),
     ("System Info", "/system/"),
@@ -121,7 +120,7 @@ def test_tabs_stay_in_the_same_browser_tab() -> None:
         ("/dashboard", "Dashboard"),
         ("/app_detail/my-app", "Dashboard"),
         ("/update_review/my-app", "Dashboard"),
-        ("/add_app", "Deploy"),
+        ("/add_app", "Dashboard"),
         ("/docs/", "Docs"),
         ("/docs/setup/static_ip", "Docs"),
         ("/terminal/", "Terminal"),
