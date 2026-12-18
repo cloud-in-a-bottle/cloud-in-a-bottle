@@ -61,6 +61,7 @@ async def stream_process_lines(
     merge_stderr: bool,
     raise_on_error: bool = False,
     stderr_sink: Callable[[bytes], None] | None = None,
+    pass_fds: tuple[int, ...] = (),
 ) -> AsyncGenerator[bytes, None]:
     """Spawn ``argv`` and yield its stdout line by line (newline stripped) until EOF.
 
@@ -95,6 +96,7 @@ async def stream_process_lines(
         stdout=asyncio.subprocess.PIPE,
         stderr=stderr,
         limit=_LINE_LIMIT_BYTES,
+        pass_fds=pass_fds,
     )
     _active.add(proc)
     drain: asyncio.Task[None] | None = None

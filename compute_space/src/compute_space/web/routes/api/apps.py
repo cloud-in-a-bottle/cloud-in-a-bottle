@@ -58,10 +58,13 @@ from compute_space.core.auth.permissions_v2 import grant_permission_v2
 from compute_space.core.checkout_operations import run_checkout_operation
 from compute_space.core.containers import BUILD_CACHE_CORRUPT_MARKER
 from compute_space.core.containers import app_container_name
+from compute_space.core.containers import append_text_log
 from compute_space.core.containers import archive_old_log
 from compute_space.core.containers import container_exists
 from compute_space.core.containers import get_docker_logs
+from compute_space.core.containers import log_dir_fd
 from compute_space.core.containers import log_timestamp
+from compute_space.core.containers import open_text_log
 from compute_space.core.containers import stop_app_process
 from compute_space.core.containers import stop_container
 from compute_space.core.data import rmtree_with_sudo_fallback
@@ -697,8 +700,7 @@ async def _roll_back_update(repo_path: str, pre_pull_sha: str | None, log_file: 
         # The refused version is left on disk, where a plain reload would deploy it, so make it visible to operators
         # as well as in the app's build log.
         logger.warning("failed to roll back refused update in {} to {}: {}", repo_path, pre_pull_sha, e)
-        with open(log_file, "a") as lf:
-            lf.write(f"WARNING: failed to roll back refused update to {pre_pull_sha}: {e}\n")
+        append_text_log(log_file, f"WARNING: failed to roll back refused update to {pre_pull_sha}: {e}\n")
 
 
 async def _reload_app_impl(
@@ -731,13 +733,12 @@ async def _reload_app_impl(
             )
 
     log_file = app_log_path(app_name, config)
-    os.makedirs(os.path.dirname(log_file), exist_ok=True)
     if not continue_oauth:
         ts = log_timestamp(log_file)
         archive_old_log(log_file, ts=ts)
         archive_old_log(app_container_log_path(app_name, config), ts=ts)
 
-    with open(log_file, "a") as lf:
+    with open_text_log(log_file) as lf:
         if not continue_oauth:
             lf.write(f"reloading app (update={update})\n")
         else:
@@ -857,8 +858,7 @@ async def _reload_app_impl(
         )
         if review_gate is not None:
             await _roll_back_update(app_row["repo_path"], pre_pull_sha, log_file)
-            with open(log_file, "a") as lf:
-                lf.write(f"Update needs owner approval; not reloading. {review_gate.error}\n")
+            append_text_log(log_file, f"Update needs owner approval; not reloading. {review_gate.error}\n")
             if continue_oauth:
                 return Redirect(path=f"/app_detail/{app_name}")
             return Response(content=review_gate, status_code=200, media_type=MediaType.JSON)
@@ -1085,6 +1085,13 @@ def _rename_app_storage_dirs(config: Config, old_name: str, new_name: str, archi
             if os.path.exists(old_dir) and not os.path.exists(new_dir):
                 os.rename(old_dir, new_dir)
                 renamed.append((old_dir, new_dir))
+        # Move logs last so a failure rolls back the other tiers.
+        with log_dir_fd(Path(config.temporary_data_dir) / "app_logs", create=True) as log_fd:
+            names = os.listdir(log_fd)
+            if new_name in names:
+                raise FileExistsError(f"Logs already exist for {new_name!r}")
+            if old_name in names:
+                os.rename(old_name, new_name, src_dir_fd=log_fd, dst_dir_fd=log_fd)
     except (OSError, subprocess.SubprocessError) as exc:
         for old_dir, new_dir in reversed(renamed):
             try:

@@ -211,6 +211,7 @@ def per_app_usage(config: Config) -> dict[str, int]:
     seen: set[tuple[int, int]] = set()
     result = _subdir_sizes(os.path.join(config.persistent_data_dir, "app_data"), seen)
     _add_sizes(result, _subdir_sizes(os.path.join(config.temporary_data_dir, "app_temp_data"), seen))
+    _add_sizes(result, _subdir_sizes(os.path.join(config.temporary_data_dir, "app_logs"), seen))
     _add_sizes(result, _subdir_sizes(os.path.join(config.temporary_data_dir, "app_checkouts"), seen))
     return result
 
