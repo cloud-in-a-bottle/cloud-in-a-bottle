@@ -11,7 +11,7 @@
   font-size: clamp(var(--text-body-md), 2.2vw, var(--text-body-lg));
   font-weight: var(--weight-emphasized);
   line-height: var(--leading-loose);
-  /* The owner name arrives lowercase; title case matches the Figma heading. */
+  /* Title case matches the Figma heading. */
   text-transform: capitalize;
 }
 
@@ -34,8 +34,66 @@ a.banner__text:hover {
   text-decoration: underline;
 }
 
+/* ── Masthead ───────────────────────────────────────────────────────────
+   The logo on the left and the space's name on the right, at the top of every
+   in-space page. Named fonts and colours: the docs page links no base.css. */
+
+.masthead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin: 0 0 var(--space-6);
+}
+
+.masthead__logo {
+  display: block;
+}
+
+.masthead__name {
+  margin: 0;
+  color: var(--fg-primary);
+  font-family: var(--font-sans);
+  font-size: clamp(var(--text-body-md), 2.2vw, var(--text-body-lg));
+  font-weight: var(--weight-emphasized);
+  line-height: var(--leading-body-md);
+  text-align: right;
+}
+
+
+/* ── Lockup ─────────────────────────────────────────────────────────────
+   The bottle and the product's name, as on cloudinabottle.org, centred above
+   the panel on the sign-in and setup pages. */
+
+.lockup {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--space-4) * 0.8);
+  margin-bottom: var(--space-7);
+}
+
+.lockup__mark {
+  display: block;
+  width: calc(52px * 0.8);
+  height: calc(36px * 0.8);
+}
+
+.lockup__wordmark {
+  color: var(--fg-primary);
+  font-family: var(--font-wordmark);
+  font-size: calc(36px * 0.8 * 0.73); /* the site's ratio to the bottle's height */
+  font-weight: var(--weight-emphasized);
+  font-stretch: 75%;
+  letter-spacing: -0.02em;
+  word-spacing: -0.2em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
 /* ── Tab strip ──────────────────────────────────────────────────────────
-   The entire compute-space navigation, sitting under the banner on every
+   The entire compute-space navigation, sitting under the masthead on every
    page: text links on a rule, the current page carried by weight and a bar
    on the rule. Dashboard on the left, everywhere else grouped on the right,
    so the row reads as "where you are on one side, the way elsewhere on the
@@ -204,6 +262,19 @@ h2.section-title {
   border-color: var(--interactive-accent);
 }
 
+/* A page's main action ("+ New" on the dashboard): a hard edge and offset
+   shadow lift it off the page, and pressing pushes it in. */
+.btn--cta {
+  border-color: var(--fg-primary);
+  box-shadow: 2px 2px 0 var(--fg-primary);
+  font-weight: var(--weight-emphasized);
+}
+
+.btn--cta:active {
+  translate: 1px 1px;
+  box-shadow: 1px 1px 0 var(--fg-primary);
+}
+
 .btn--danger {
   background: var(--bg-status-negative);
   border-color: var(--fg-border);
@@ -222,251 +293,366 @@ h2.section-title {
 
 /* ── Card ───────────────────────────────────────────────────────────── */
 
-/* ── Welcome panel ──────────────────────────────────────────────────────
-   The dashboard's first-visit panel: a headline, then three steps in a row,
-   the current one outlined. Shown until dismissed (see welcome.js). -- */
+/* ── Welcome tour ───────────────────────────────────────────────────────
+   Coach-mark cards over a dimmed dashboard, each pointing at a real part of
+   the page through a cutout (welcome.js places both). The tour sits inside
+   .layout's stacking context, so the preview switcher on <body> stays above
+   it. */
 
-.welcome {
-  margin-bottom: var(--space-6);
-  padding: var(--space-6);
-  background: var(--bg-surface);
-  border: var(--border-w) solid var(--fg-border);
-  box-shadow: var(--shadow-card);
+.tour {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
 }
 
-.welcome__head {
+/* The cutout: a box over the target whose huge spread shadow is the dim, a
+   light blue wash so the sky and colors still read. A centered card
+   collapses it to a point, which leaves the page evenly dimmed. */
+.tour__hole {
+  position: fixed;
+  top: 0;
+  left: 0;
+  box-shadow: 0 0 0 200vmax rgb(28 64 100 / 0.22);
+  outline: 2px solid var(--interactive-primary);
+  pointer-events: none;
+}
+
+.tour--centered .tour__hole {
+  outline-color: transparent;
+}
+
+/* The last card's cutout is the app's row, and clicking it finishes the
+   tour: it takes the click, and a ring ripples out from it as the cue. */
+.tour--finish .tour__hole {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.tour--finish .tour__hole::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  outline: 2px solid var(--fg-status-info);
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tour--finish .tour__hole::after {
+    animation: tour-ripple 1.6s cubic-bezier(0.23, 1, 0.32, 1) 300ms infinite;
+  }
+}
+
+@keyframes tour-ripple {
+  from {
+    outline-offset: 0;
+    opacity: 1;
+  }
+
+  to {
+    outline-offset: 10px;
+    opacity: 0;
+  }
+}
+
+.tour__card {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: min(360px, calc(100vw - 2 * var(--space-5)));
+  max-height: calc(100dvh - 2 * var(--space-5));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-5);
+  background: var(--bg-primary);
+  border: var(--border-w) solid var(--fg-border);
+  box-shadow: 4px 4px 0 rgb(18 18 18 / 0.25);
+}
+
+/* Focus lands on the card itself so Enter and the arrows drive the tour; the
+   card is the dialog, so it needs no ring of its own. */
+.tour__card:focus-visible {
+  outline: none;
+}
+
+.tour__meta {
   display: flex;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: var(--space-4);
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
 }
 
-/* One size above the type scale's largest, for the one line on the dashboard that greets. */
-.welcome__title {
-  margin: 0;
-  font-size: 18px;
+.tour__progress {
+  color: var(--fg-secondary);
+  font-size: var(--text-body-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.tour__seeds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+
+/* The live status pill: a pixel bottle on a chip with a crisp edge and a hard
+   offset shadow in its own app's state color. */
+.tour-seed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px var(--space-2) 2px 6px;
+  border: var(--border-w) solid color-mix(in srgb, currentColor 55%, transparent);
+  box-shadow: 2px 2px 0 color-mix(in srgb, currentColor 35%, transparent);
+  background: var(--bg-status-warning);
+  color: var(--fg-status-warning);
+  font-size: var(--text-body-sm);
+  font-weight: var(--weight-emphasized);
+  line-height: var(--leading-body-sm);
+  white-space: nowrap;
+  transition: background-color 200ms ease, color 200ms ease;
+}
+
+.tour-seed__bottle {
+  width: auto;
+  height: 11px;
+  image-rendering: pixelated;
+}
+
+.tour-seed > span {
+  display: none;
+}
+
+/* Installing: the bottle, the pill's only glyph, gently blinks. */
+@media (prefers-reduced-motion: no-preference) {
+  .tour-seed[data-state="installing"] .tour-seed__bottle {
+    animation: tour-seed-blink 1.4s ease-in-out infinite;
+  }
+}
+
+@keyframes tour-seed-blink {
+  50% {
+    opacity: 0.4;
+  }
+}
+
+.tour-seed[data-state="running"] {
+  background: var(--bg-status-positive);
+  color: var(--fg-status-positive);
+}
+
+.tour-seed[data-state="failed"] {
+  background: var(--bg-status-negative);
+  color: var(--fg-status-negative);
+}
+
+.tour-seed[data-state="stopped"] {
+  background: var(--bg-surface);
+  color: var(--fg-secondary);
+}
+
+
+.tour__title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-body-lg);
+  font-weight: var(--weight-emphasized);
   line-height: 1.3;
+  text-wrap: balance;
 }
 
-/* The app's name in the headline, set like a code value on a grey chip. */
-.welcome__app {
-  padding: 1px var(--space-1);
-  background: var(--bg-secondary);
+.tour__step p {
+  margin: 0 0 var(--space-5);
+  line-height: 1.5;
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+}
+
+.tour__step p:has(+ .tour__error) {
+  margin-bottom: var(--space-2);
+}
+
+.tour__error {
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-status-negative);
   border: var(--border-w) solid var(--fg-border);
-  font-size: 16px;
-  font-weight: var(--weight-regular);
+  color: var(--fg-status-negative);
+  font-family: var(--font-mono);
+  font-size: var(--text-body-sm);
 }
 
-.welcome__dismiss {
-  flex: none;
-  padding: 3px 0 0;
+.tour__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* "Skip tour": a quiet text button, alone on the left of the actions. */
+.tour__skip {
+  margin-right: auto;
+  padding: var(--space-1) 0;
   border: 0;
   background: none;
   color: var(--fg-secondary);
   font: inherit;
+  font-size: var(--text-body-sm);
   cursor: pointer;
 }
 
-.welcome__dismiss:hover {
+.tour__skip:hover {
   color: var(--fg-primary);
   text-decoration: underline;
 }
 
-.welcome-steps {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-3);
-  margin-top: var(--space-5);
+/* "I bookmarked it!": pixel bottles spring out of the button and float off
+   (welcome.js animates them, transform and opacity only). */
+.tour-burst {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  overflow: hidden;
+  pointer-events: none;
 }
 
-.welcome-step {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-4);
-  background: var(--bg-primary);
-  border: var(--border-w) solid var(--fg-border);
+.tour-burst img {
+  position: absolute;
+  width: 32px;
+  height: auto;
+  image-rendering: pixelated;
+  will-change: transform, opacity;
 }
 
-.welcome-step__num {
-  display: inline-grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  background: var(--interactive-primary);
-  border: var(--border-w) solid var(--fg-border);
-  font-size: var(--text-body-sm);
-  font-weight: var(--weight-emphasized);
+/* The catalog card's mini catalog: each "+ Add" toggles its own ghost row on the page. */
+.tour-try {
+  margin: 0 0 var(--space-5);
+  padding: 0;
+  list-style: none;
+  box-shadow: var(--shadow-card);
 }
 
-.welcome-step h3 {
-  margin: 0;
-}
-
-.welcome-step p {
-  flex: 1;
-  margin: 0;
-  color: var(--fg-secondary);
-}
-
-.welcome-step .actions {
-  margin-top: var(--space-2);
-}
-
-.welcome-app {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.welcome-app + .welcome-app {
-  margin-top: var(--space-4);
-  padding-top: var(--space-4);
-  border-top: var(--border-w) solid var(--fg-border);
-}
-
-.welcome-app__name {
+.tour-try__app {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  justify-content: space-between;
   gap: var(--space-2);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  background: var(--bg-surface);
+  border: var(--border-w) solid var(--fg-border);
+  margin-bottom: -1px;
 }
 
-.welcome-app__error {
-  display: block;
-  margin-top: var(--space-1);
-  font-family: var(--font-mono);
+.tour-try__app:last-child {
+  margin-bottom: 0;
+}
+
+.tour-try__add {
+  padding: 1px var(--space-2);
+  border: var(--border-w) solid var(--fg-border);
+  background: var(--bg-primary);
+  color: var(--fg-primary);
+  font: inherit;
   font-size: var(--text-body-sm);
-  overflow-wrap: anywhere;
+  font-weight: var(--weight-emphasized);
+  line-height: var(--leading-body-sm);
+  cursor: pointer;
 }
 
-/* Which step is current, and which is done, follows the panel's state. The first step is always done. */
-.welcome-step--done .welcome-step__num {
+.tour-try__add:hover {
+  background-image: linear-gradient(var(--interactive-hover), var(--interactive-hover));
+}
+
+.tour-try__add[aria-pressed="true"] {
   background: var(--interactive-accent);
 }
 
-.welcome[data-state="installing"] [data-current-when~="installing"],
-.welcome[data-state="running"] [data-current-when~="running"],
-.welcome[data-state="failed"] [data-current-when~="failed"],
-.welcome[data-state="stopped"] [data-current-when~="stopped"],
-.welcome[data-state="none"] [data-current-when~="none"] {
-  outline: 2px solid var(--interactive-primary);
-  outline-offset: -1px;
+/* "+ New" named in a card's copy: the same plus as on the button, spaced
+   like it. */
+.tour__step strong .plus-icon {
+  margin-right: 4px;
 }
 
-.welcome[data-state="running"] [data-done-when~="running"] .welcome-step__num {
-  background: var(--interactive-accent);
-}
-
-/* Every state's text and button is in the markup; the one matching the state shows. The headline follows
-   the panel's state, the per-app pieces follow their own app's. */
-.welcome [data-when] {
+/* State-dependent copy: step text follows the tour's state, a pill's text its
+   own app's. Every variant is in the markup; these pick the one that shows. */
+.tour [data-when] {
   display: none;
 }
 
-.welcome[data-state="installing"] > .welcome__head [data-when~="installing"],
-.welcome[data-state="running"] > .welcome__head [data-when~="running"],
-.welcome[data-state="failed"] > .welcome__head [data-when~="failed"],
-.welcome[data-state="stopped"] > .welcome__head [data-when~="stopped"],
-.welcome-app[data-state="installing"] [data-when~="installing"],
-.welcome-app[data-state="running"] [data-when~="running"],
-.welcome-app[data-state="failed"] [data-when~="failed"],
-.welcome-app[data-state="stopped"] [data-when~="stopped"] {
+.tour[data-state="installing"] .tour__step [data-when~="installing"],
+.tour[data-state="running"] .tour__step [data-when~="running"],
+.tour[data-state="failed"] .tour__step [data-when~="failed"],
+.tour[data-state="stopped"] .tour__step [data-when~="stopped"] {
   display: inline;
 }
 
-.welcome-app[data-state="installing"] p[data-when~="installing"],
-.welcome-app[data-state="running"] p[data-when~="running"],
-.welcome-app[data-state="failed"] p[data-when~="failed"],
-.welcome-app[data-state="stopped"] p[data-when~="stopped"] {
-  display: block;
-}
-
-.welcome-app[data-state="installing"] .btn[data-when~="installing"],
-.welcome-app[data-state="running"] .btn[data-when~="running"],
-.welcome-app[data-state="failed"] .btn[data-when~="failed"],
-.welcome-app[data-state="stopped"] .btn[data-when~="stopped"],
-.welcome-app[data-state="running"] .badge[data-when~="running"],
-.welcome-app[data-state="failed"] .badge[data-when~="failed"],
-.welcome-app[data-state="stopped"] .badge[data-when~="stopped"] {
+.tour[data-state="installing"] .tour__step .btn[data-when~="installing"],
+.tour[data-state="running"] .tour__step .btn[data-when~="running"],
+.tour[data-state="failed"] .tour__step .btn[data-when~="failed"],
+.tour[data-state="stopped"] .tour__step .btn[data-when~="stopped"],
+.tour-seed[data-state="installing"] > [data-when~="installing"],
+.tour-seed[data-state="running"] > [data-when~="running"],
+.tour-seed[data-state="failed"] > [data-when~="failed"],
+.tour-seed[data-state="stopped"] > [data-when~="stopped"] {
   display: inline-flex;
 }
 
-/* "Setting up" in the disabled button: the app-starting page's pulsing squares at badge scale. */
-.pulse {
-  display: inline-flex;
-  gap: 3px;
-  margin-left: 2px;
-}
-
-.pulse span {
-  width: 5px;
-  height: 5px;
-  background: currentColor;
-  opacity: 0.7;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .pulse span {
-    animation: pulse-dot 1.2s ease-in-out infinite;
-  }
-
-  .pulse span:nth-child(2) {
-    animation-delay: 0.2s;
-  }
-
-  .pulse span:nth-child(3) {
-    animation-delay: 0.4s;
-  }
-}
-
-@keyframes pulse-dot {
-  50% {
-    opacity: 1;
-    transform: translateY(-2px);
-  }
-}
-
+/* On a phone the page gets room to scroll any target clear of the card. */
 @media (max-width: 640px) {
-  .welcome {
-    padding: var(--space-5) var(--space-4);
-  }
-
-  .welcome-steps {
-    grid-template-columns: 1fr;
+  body.tour-open {
+    padding-bottom: 60vh;
   }
 }
 
-/* ── Spotlight ──────────────────────────────────────────────────────────
-   A wash over the page that also drains its colour, with the pointed-at
-   controls lifted above it (welcome.js). The overlay lives inside .layout,
-   the page's stacking context, so the controls can rise above it. -- */
-
-.spotlight-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 500;
-  background: rgb(18 18 18 / 0.35);
-  backdrop-filter: saturate(0.2);
-  -webkit-backdrop-filter: saturate(0.2);
-  animation: spotlight-in 160ms ease-out;
+/* Motion: the card fades in once; between steps the cutout and card glide to
+   the next target. Reduced motion keeps the fades and drops the movement. */
+.tour {
+  animation: tour-fade 200ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-@keyframes spotlight-in {
+.tour--leaving {
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+}
+
+@keyframes tour-fade {
   from {
     opacity: 0;
   }
 }
 
-.spotlight-target {
-  position: relative;
-  z-index: 501;
-  outline: 3px solid var(--interactive-accent);
-  outline-offset: 3px;
-  box-shadow: 0 0 0 6px rgb(18 18 18 / 0.35), 0 0 24px rgb(0 0 0 / 0.25);
+@media (prefers-reduced-motion: no-preference) {
+  .tour__card {
+    animation: tour-rise 240ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  .tour--moving .tour__hole,
+  .tour--moving .tour__card {
+    transition: translate 260ms cubic-bezier(0.23, 1, 0.32, 1), width 260ms cubic-bezier(0.23, 1, 0.32, 1),
+      height 260ms cubic-bezier(0.23, 1, 0.32, 1), outline-color 260ms ease;
+  }
+}
+
+@keyframes tour-rise {
+  from {
+    opacity: 0;
+    scale: 0.97;
+  }
 }
 
 /* ── App list ───────────────────────────────────────────────────────── */
+
+.app-group + .app-group {
+  margin-top: var(--space-5);
+}
+
+.app-group .section-label {
+  color: var(--fg-secondary);
+  font-weight: var(--weight-regular);
+  letter-spacing: normal;
+  text-transform: none;
+  opacity: 1;
+}
 
 .app-list {
   box-shadow: var(--shadow-card);
@@ -485,6 +671,15 @@ h2.section-title {
 
 .app-row:last-child {
   margin-bottom: 0;
+}
+
+/* The previewed app, lifted above the tour's dim (both sit in .layout's
+   stacking context). Same geometry as a real row, dashed. */
+.app-row--ghost {
+  position: relative;
+  z-index: 901;
+  border: var(--border-w) dashed var(--color-chart-swap);
+  pointer-events: none;
 }
 
 /* Icon, name and status travel together; the actions cluster is the only
@@ -1557,12 +1752,10 @@ select {
 }
 
 /* ── Terminal ───────────────────────────────────────────────────────────
-   Breaks out of the content column to the full viewport width; sharp
-   corners, matching the log-output surface. */
+   The content column's width, like every other page; sharp corners,
+   matching the log-output surface. */
 
 .terminal-frame {
-  width: calc(100vw - 2 * var(--layout-gutter));
-  margin-left: calc((100% - 100vw) / 2 + var(--layout-gutter));
   height: calc(100vh - 220px);
   min-height: 20em;
   padding: var(--space-2);

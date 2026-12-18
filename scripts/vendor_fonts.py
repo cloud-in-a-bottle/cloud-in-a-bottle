@@ -27,7 +27,8 @@ FONTS_CSS = STATIC_DIR / "css" / "fonts.css"
 # Keep in sync with --weight-regular / --weight-emphasized in tokens.css.
 WEIGHTS = (400, 500)
 _SRC = re.compile(
-    r"src: url\(\./files/(?P<name>[\w.-]+\.woff2)\) format\('woff2'\)(?:, url\([^)]*\) format\('woff'\))?;"
+    r"src: url\(\./files/(?P<name>[\w.-]+\.woff2)\) format\('woff2(?:-variations)?'\)"
+    r"(?:, url\([^)]*\) format\('woff'\))?;"
 )
 
 
@@ -36,6 +37,11 @@ class FontPackage:
     name: str
     version: str
     integrity: str
+    # Variable fonts are published under @fontsource-variable, with one stylesheet per set of axes.
+    scope: str = "fontsource"
+    stylesheets: tuple[str, ...] = tuple(f"{weight}.css" for weight in WEIGHTS)
+    # Unicode subsets to ship, eg ("latin",); None ships all of them.
+    subsets: tuple[str, ...] | None = None
 
     @property
     def dir_name(self) -> str:
@@ -54,11 +60,20 @@ PACKAGES = (
         version="5.3.0",
         integrity="sha512-eTgnZjZEGk1QtD3ZstF+Vclo2HLAni8YMy34/DxllwZvyz1lR/1RF/xTiAquOBO7MvqBx8D2Ig2WCPMVfdZu7Q==",
     ),
+    # Only the lockup's wordmark, set at a narrow width as on cloudinabottle.org: the weight and width axes, Latin only.
+    FontPackage(
+        name="martian-mono",
+        version="5.3.1",
+        integrity="sha512-9SNMM0/LeboU5IAey0nbKeiM6jkdEsC3vFb9SURbWggcotSB26lvtLIPDKS8V5a43epWabJZalZCUVhjvYsaqA==",
+        scope="fontsource-variable",
+        stylesheets=("wdth.css",),
+        subsets=("latin",),
+    ),
 )
 
 
 def _download(package: FontPackage) -> tarfile.TarFile:
-    url = f"https://registry.npmjs.org/@fontsource/{package.name}/-/{package.name}-{package.version}.tgz"
+    url = f"https://registry.npmjs.org/@{package.scope}/{package.name}/-/{package.name}-{package.version}.tgz"
     with urllib.request.urlopen(url) as response:
         data = response.read()
     algorithm, expected = package.integrity.split("-", 1)
@@ -75,6 +90,15 @@ def _read(archive: tarfile.TarFile, path: str) -> bytes:
     return member.read()
 
 
+def _subset(package: FontPackage, rule: str) -> str:
+    """The Unicode subset an @font-face rule covers, from its file name, eg "latin-ext" in
+    ``martian-mono-latin-ext-wdth-normal.woff2``."""
+    match = _SRC.search(rule)
+    if match is None:
+        raise SystemExit(f"{package.name}: no woff2 src in rule {rule!r}")
+    return match["name"].removeprefix(f"{package.name}-").rsplit("-", 2)[0]
+
+
 def _vendor(package: FontPackage) -> str:
     """Copy one package's woff2 files and license into place and return its @font-face rules."""
     out_dir = FONTS_DIR / package.dir_name
@@ -82,8 +106,10 @@ def _vendor(package: FontPackage) -> str:
     rules = []
     with _download(package) as archive:
         (out_dir / "LICENSE").write_bytes(_read(archive, "LICENSE"))
-        for weight in WEIGHTS:
-            css = _read(archive, f"{weight}.css").decode("utf-8")
+        for stylesheet in package.stylesheets:
+            css = _read(archive, stylesheet).decode("utf-8")
+            if package.subsets is not None:
+                css = "\n\n".join(rule for rule in css.split("\n\n") if _subset(package, rule) in package.subsets)
             for match in _SRC.finditer(css):
                 (out_dir / match["name"]).write_bytes(_read(archive, f"files/{match['name']}"))
             # Absolute URLs, so the rules also work when setup_app inlines this file into a page.
@@ -96,7 +122,7 @@ def _vendor(package: FontPackage) -> str:
     if not any(out_dir.glob("*.woff2")):
         raise SystemExit(f"{package.name}: no woff2 files matched; has the Fontsource CSS format changed?")
     license_note = f"SIL OFL 1.1, see ../fonts/{package.dir_name}/LICENSE"
-    return f"/* @fontsource/{package.name}@{package.version} ({license_note}) */\n" + "\n\n".join(rules)
+    return f"/* @{package.scope}/{package.name}@{package.version} ({license_note}) */\n" + "\n\n".join(rules)
 
 
 def main() -> None:

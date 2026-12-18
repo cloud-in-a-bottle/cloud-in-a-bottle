@@ -7,3 +7,9 @@
      width="{{ size }}" height="{{ height or size }}" alt="{{ alt }}"
      {%- if not alt %} aria-hidden="true"{% endif %}>
 {%- endmacro %}
+
+{#- The "+" of "+ New", inline so it takes the text color; whole pixels keep it as crisp as the button. -#}
+{% macro plus_icon() -%}
+<svg class="plus-icon" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" focusable="false"
+     shape-rendering="crispEdges"><path fill="currentColor" d="M4 0h2v10H4zM0 4h10v2H0z"/></svg>
+{%- endmacro %}

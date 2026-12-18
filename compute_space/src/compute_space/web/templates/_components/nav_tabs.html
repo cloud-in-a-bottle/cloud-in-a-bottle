@@ -1,4 +1,4 @@
-{#- The compute space's whole navigation, rendered under the banner on every page by layout.html: a strip of
+{#- The compute space's whole navigation, rendered under the masthead on every page by layout.html: a strip of
     text tabs, Dashboard on the left and the rest grouped on the right, with the current page marked. On a
     phone the strip wraps onto a second line; nothing is hidden and there is no separate phone nav.
 
@@ -7,8 +7,7 @@
     context, so import it ``with context``. -#}
 {% macro nav_tabs() -%}
 {%- set tabs = [
-  ("Dashboard", "/dashboard", ("/", "/dashboard", "/app_detail", "/update_review")),
-  ("Deploy", "/add_app", ("/add_app",)),
+  ("Dashboard", "/dashboard", ("/", "/dashboard", "/app_detail", "/update_review", "/add_app")),
   ("Docs", "/docs/", ("/docs",)),
   ("Terminal", "/terminal/", ("/terminal",)),
   ("System Info", "/system/", ("/system", "/diagnostics")),

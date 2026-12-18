@@ -50,9 +50,11 @@
 
   /* Type. Names match the Figma text styles: "body md / emphasized" is
      --text-body-md + --leading-body-md + --weight-emphasized. Interface text is
-     Inter; IBM Plex Mono is only for code-like values (code, logs, terminal). */
+     Inter; IBM Plex Mono is only for code-like values (code, logs, terminal),
+     and Martian Mono only for the lockup's wordmark. */
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-wordmark: "Martian Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   --text-body-lg: 16px;
   --text-body-md: 14px;
@@ -69,7 +71,7 @@
   /* Uppercase labels (section labels, table headers) keep a little tracking. */
   --tracking-label: 0.72px;
 
-  /* Layout, not type: the banner and back link sit in a fixed-height band. */
+  /* Layout, not type: the masthead and back link sit in a fixed-height band. */
   --leading-loose: 36px;
 
   /* Space */
@@ -92,8 +94,8 @@
   --shadow-card: 2px 2px 0 rgba(0, 0, 0, 0.1);
 
   /* Layout */
-  /* One content width for every page. Terminal and logs opt out entirely via
-     .layout--full: they are viewers, and want the whole window. */
+  /* One content width for every page. Logs opts out entirely via
+     .layout--full: it is a viewer, and wants the whole window. */
   --layout-width: 800px;
   --layout-width-narrow: 420px;
   --layout-gutter: 16px;

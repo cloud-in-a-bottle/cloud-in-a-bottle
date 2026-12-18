@@ -591,6 +591,46 @@ async function setOwnerUsername() {
   }
 }
 
+let savedSpaceName = '';
+
+function initSpaceName() {
+  const input = document.getElementById('space-name-input');
+  savedSpaceName = input.defaultValue;
+  input.value = savedSpaceName;
+  input.addEventListener('input', () => {
+    document.getElementById('set-space-name-btn').disabled = input.value.trim() === savedSpaceName;
+  });
+}
+
+async function setSpaceName() {
+  const input = document.getElementById('space-name-input');
+  const btn = document.getElementById('set-space-name-btn');
+  const msg = document.getElementById('space-name-msg');
+  btn.disabled = true;
+  dom.hideMessage(msg);
+  try {
+    const resp = await fetch('/api/settings/space_name', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({name: input.value}),
+    });
+    const result = await readJsonResponse(resp);
+    if (!result.ok) throw new Error(responseErrorMessage(result.data, 'failed to save'));
+    savedSpaceName = result.data.name;
+    input.value = savedSpaceName;
+    // The title starts with the heading's name, so swap both without a reload.
+    const heading = document.querySelector('.masthead__name');
+    const shown = savedSpaceName || input.placeholder;
+    document.title = shown + document.title.slice(heading.textContent.length);
+    heading.textContent = shown;
+    dom.setMessage(msg, 'Saved.', 'ok');
+    setTimeout(() => { dom.hideMessage(msg); }, 4000);
+  } catch (e) {
+    dom.setMessage(msg, e.message, 'error');
+    btn.disabled = false;
+  }
+}
+
 function escSettingsHtml(s) {
   return (s == null ? '' : String(s))
     .replace(/&/g, '&amp;')
@@ -956,6 +996,7 @@ const settingsData = JSON.parse(document.getElementById('settings-data').textCon
 autoUpdate = settingsData.auto_update;
 appAutoUpdate = settingsData.app_auto_update;
 initOwnerUsername();
+initSpaceName();
 renderAppAutoUpdate();
 renderAutoUpdateLastRun();
 renderArchiveBackend(settingsData.archive_backend, settingsData.archive_backend.backend === 's3');

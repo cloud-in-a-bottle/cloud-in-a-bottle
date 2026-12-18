@@ -1,0 +1,952 @@
+/* Hosted's own pages, on top of base.css (shared with cloudinabottle.org). Don't restyle what
+   base.css draws, nav and footer included: the two sites share one look. */
+
+/* ----------------------------------------------------------- text styles -- */
+
+/* Hosted's components (and the landing pages', landing_off_localhost.css and
+   landing_vibe_coded.css) in base.css's text styles. */
+
+/* heading, for elements that aren't h1–h4 */
+.offer-amount,
+.plan-price .amount,
+.kv-val-lg,
+.lv-amount,
+.lv-specs dd,
+.lv-app-title,
+.lv-paid-list a,
+.lv-paid-list strong,
+.lv-faq summary {
+  font-family: var(--sans);
+  font-weight: var(--weight-heading);
+  line-height: 1.1;
+  letter-spacing: var(--track-heading);
+  font-variant-numeric: tabular-nums;
+}
+
+.lv-amount {
+  font-size: var(--text-heading-xl);
+  line-height: 1;
+  letter-spacing: -0.035em;
+}
+
+.page-title,
+.h1-compact,
+.plan-price .amount,
+.kv-val-lg {
+  font-size: var(--text-heading-lg);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
+.plan-name,
+.offer-amount {
+  font-size: var(--text-heading-md);
+}
+
+.panel h2,
+.lv-free-name,
+.lv-paid-name {
+  font-size: var(--text-heading-sm);
+}
+
+.lv-steps h3,
+.lv-specs dd,
+.lv-app-title,
+.lv-paid-list a,
+.lv-paid-list strong,
+.lv-faq summary {
+  font-size: var(--text-body);
+  letter-spacing: -0.01em;
+}
+
+.t-body-sm,
+.plan-price .per,
+.field-hint,
+.panel-note,
+.alert,
+.table,
+.table-empty,
+.input-inline,
+.lv-specs dt,
+.lv-paid-table,
+.lv-card-note,
+.lv-paid-list span {
+  font-size: var(--text-body-sm);
+  line-height: 1.5;
+}
+
+.events-table .event-meta,
+.conversion-list .user-agent .mono {
+  font-size: var(--text-caps);
+}
+
+.lv-paid-table td {
+  font-variant-numeric: tabular-nums;
+}
+
+.lv-steps li::before {
+  font-family: var(--sans);
+  font-size: var(--text-body-sm);
+  font-weight: var(--weight-emphasized);
+  line-height: 1.5;
+}
+
+.nav-linkbtn,
+.signed-in-banner,
+.plan-flag,
+.plan-specs,
+.plan-free,
+.field-label,
+.legend,
+.badge,
+.table th,
+.tab,
+.invite-badge {
+  font-family: var(--sans);
+  font-size: var(--text-caps);
+  font-weight: var(--weight-heading);
+  line-height: 1.5;
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+}
+
+/* code; .mono keeps its context's size, like <code> */
+.mono {
+  font-family: var(--mono);
+  font-size-adjust: var(--x-height-body);
+}
+
+.mono-line {
+  font-family: var(--mono);
+  font-size: var(--text-body-sm);
+  font-size-adjust: var(--x-height-body);
+  line-height: 1.7;
+  font-variant-ligatures: none;
+}
+
+/* ------------------------------------------------------------------ tokens -- */
+
+:root {
+  /* status colours, in the source palette's flat/pixel idiom */
+  --danger: #c0362c;
+  --danger-bg: #fbeae8;
+  --warn-ink: #8a5a00;
+  --warn-bg: #fff2d2;
+  --ok-ink: #1f7a3d;
+  --ok-bg: #e6f7ec;
+
+  /* the signed-in banner's ground */
+  --grass-pale: #eaffdb;
+}
+
+/* ------------------------------------------------------------- utilities -- */
+
+.hidden {
+  display: none !important;
+}
+
+.text-center {
+  text-align: center;
+}
+
+.text-ok {
+  color: var(--ok-ink);
+}
+
+.text-muted {
+  color: var(--ink-soft);
+}
+
+/* --------------------------------------------------------------- chrome  -- */
+
+/* logout is a form button, styled as a nav link */
+.nav-links form {
+  display: inline;
+  margin: 0;
+}
+
+.nav-linkbtn {
+  color: var(--black);
+  background: none;
+  border: 0;
+  border-top: 2px solid transparent;
+  border-bottom: 2px solid transparent;
+  padding: 2px 0;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+@media (max-width: 820px) {
+  .js .nav-linkbtn {
+    padding: 8px 0;
+  }
+}
+
+.nav-linkbtn:hover {
+  border-bottom-color: var(--blue-100);
+}
+
+.nav-admin {
+  color: var(--blue-200);
+}
+
+/* --------------------------------------------------------------- buttons -- */
+
+.button-lg {
+  padding: 14px 22px;
+}
+
+.button-block {
+  display: block;
+  width: 100%;
+  text-align: center;
+}
+
+.button-danger {
+  background: var(--paper);
+  color: var(--danger);
+  border-color: var(--danger);
+  box-shadow: 4px 4px 0 var(--danger);
+}
+
+.button-danger:hover {
+  color: var(--white);
+  background: var(--danger);
+}
+
+.button-danger-solid {
+  background: var(--danger);
+  color: var(--white);
+  border-color: var(--black);
+}
+
+.button-danger-solid:hover {
+  color: var(--white);
+  background: #a12b22;
+}
+
+.button-sm {
+  padding: 7px 12px;
+  box-shadow: 3px 3px 0 var(--shadow-blue);
+}
+
+/* --------------------------------------------------- interior page layout -- */
+
+/* base.html wraps non-landing pages in .page; templates pick an inner width. */
+.page {
+  max-width: var(--page-width);
+  margin: 0 auto;
+  padding: 56px var(--gutter) 80px;
+}
+
+/* Admin panel: tables with many columns need more horizontal room than the
+   marketing pages' --page-width. */
+.page-wide {
+  max-width: 1400px;
+}
+
+.wrap {
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.wrap-md {
+  max-width: 600px;
+  margin: 0 auto;
+}
+
+.wrap-sm {
+  max-width: 460px;
+  margin: 0 auto;
+}
+
+.page-title {
+  /* Avoid orphaned last words on short headings (e.g. "used" alone on the
+     promo-invalid page) by balancing the wrap across lines. */
+  text-wrap: balance;
+}
+
+.page-intro {
+  margin-top: 12px;
+  color: var(--ink-soft);
+  max-width: 42em;
+}
+
+.page-center {
+  text-align: center;
+}
+
+.page-center .page-intro {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.stack > * + * {
+  margin-top: 24px;
+}
+
+/* ------------------------------------------------- merged landing + picker -- */
+
+/* centered hero that holds the picker (combo-compact) */
+.hero-pick .hero-inner {
+  position: relative;
+  z-index: 1;
+}
+
+.hero-inner-pick {
+  grid-template-columns: minmax(0, 1fr);
+  text-align: center;
+  padding-bottom: 116px;
+}
+
+.hero-inner-pick .lede {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* compact: shrink the headline + tighten spacing so the cards and their
+   buttons sit above the fold */
+.hero-inner-compact {
+  padding-top: 52px;
+  padding-bottom: 92px;
+  /* .hero-inner's 48px row gap between every block is too much air here: the
+     picker has to stay above the fold. */
+  gap: 22px;
+}
+
+.h1-compact {
+  margin-bottom: 16px;
+}
+
+.hero-inner-compact .lede {
+  margin-bottom: 0;
+}
+
+/* the free-credit offer: the loudest thing in the hero after the headline */
+.offer {
+  justify-self: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 2px 12px;
+  margin: 22px 0 0;
+  padding: 10px 22px;
+  background: var(--grass);
+  border: var(--border);
+  box-shadow: 5px 5px 0 var(--black);
+}
+
+.signed-in-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 16px;
+  background: var(--grass-pale);
+  border-bottom: var(--border);
+  padding: 10px var(--gutter);
+}
+
+/* ------------------------------------------------------------- plan cards -- */
+
+.plan-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 22px;
+}
+
+.plan-grid-sky {
+  margin-top: 34px;
+  text-align: left;
+}
+
+/* Four plans: a row of four, two by two, or a column, never three and an orphan. */
+.plan-grid-four {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (min-width: 1100px) {
+  .plan-grid-four {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 620px) {
+  .plan-grid-four {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Each card spans six of the grid's rows (name, specs, price, offer, points, button) so a section lines up across
+   the cards in a row. */
+.plan {
+  display: grid;
+  grid-row: span 6;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+  background: var(--paper);
+  border: var(--border);
+  box-shadow: var(--shadow-raised);
+  padding: 26px 24px 28px;
+}
+
+.plan-flag {
+  align-self: flex-start;
+  color: var(--white);
+  background: var(--blue-200);
+  border: var(--border);
+  padding: 3px 8px;
+  margin-bottom: 14px;
+}
+
+.plan-name .plan-flag {
+  margin: 0 0 0 8px;
+  vertical-align: middle;
+}
+
+.plan-specs {
+  color: var(--ink-soft);
+  margin: 10px 0 20px;
+}
+
+.plan-price {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.plan-price .per {
+  color: var(--ink-soft);
+}
+
+.plan-free {
+  justify-self: start;
+  align-self: start;
+  background: var(--grass);
+  border: var(--border);
+  padding: 4px 8px;
+  margin: 12px 0 0;
+}
+
+.plan .path-points {
+  margin: 18px 0 24px;
+}
+
+.plan .button {
+  align-self: end;
+  text-align: center;
+}
+
+.assure {
+  padding-top: 24px;
+}
+
+/* ----------------------------------------------------------------- forms -- */
+
+.form {
+  margin-top: 32px;
+}
+
+.form > * + * {
+  margin-top: 22px;
+}
+
+.field-label {
+  display: block;
+  color: var(--ink-soft);
+  margin-bottom: 8px;
+}
+
+.field-hint {
+  color: var(--ink-soft);
+  margin-bottom: 10px;
+}
+
+.input,
+.select,
+.textarea {
+  width: 100%;
+  padding: 12px 14px;
+  border: var(--border);
+  background: var(--paper);
+  color: var(--black);
+}
+
+.textarea {
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.input::placeholder,
+.textarea::placeholder {
+  color: rgba(12, 11, 11, 0.45);
+}
+
+.select {
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--black) 50%),
+    linear-gradient(135deg, var(--black) 50%, transparent 50%);
+  background-position: right 16px center, right 11px center;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  padding-right: 34px;
+}
+
+/* subdomain: input + fixed suffix share one bordered box */
+.field-attach {
+  display: flex;
+  align-items: stretch;
+  border: var(--border);
+  background: var(--paper);
+}
+
+.field-attach .input {
+  border: 0;
+  flex: 1;
+  min-width: 0;
+}
+
+.field-suffix {
+  display: flex;
+  align-items: center;
+  color: var(--ink-soft);
+  padding: 0 14px;
+  border-left: var(--border);
+  background: var(--white);
+  white-space: nowrap;
+}
+
+.fieldset {
+  border: var(--border);
+  background: var(--white);
+  padding: 20px 18px;
+}
+
+.fieldset > * + * {
+  margin-top: 14px;
+}
+
+summary.legend {
+  cursor: pointer;
+}
+
+.legend {
+  color: var(--black);
+  padding: 0 6px;
+}
+
+.button[disabled],
+.button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  box-shadow: var(--shadow-button);
+  transform: none;
+}
+
+/* --------------------------------------------------------------- panels  -- */
+
+.panel {
+  border: var(--border);
+  background: var(--paper);
+  box-shadow: var(--shadow-raised);
+  padding: 26px 24px;
+}
+
+.panel h2 {
+  margin-bottom: 6px;
+}
+
+.panel-note {
+  margin-top: 8px;
+  color: var(--ink-soft);
+}
+
+/* key/value grid (instance details, billing, settings) */
+.kv-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 2px;
+  background: var(--black);
+  border: var(--border);
+}
+
+/* When the grid has a full-width cell (.kv-wide, e.g. the SSH row on the
+   instance page), the "1 / -1" span forces auto-fit to commit to more tracks
+   than the preceding rows fill — the empty tracks then show the grid's black
+   background as a bare strip. Cap at 2 columns so that never happens. */
+.kv-grid:has(.kv-wide) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 480px) {
+  .kv-grid:has(.kv-wide) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.kv {
+  background: var(--paper);
+  padding: 16px 18px;
+}
+
+.kv-wide {
+  grid-column: 1 / -1;
+}
+
+.kv dt,
+.kv dd,
+.kv-val {
+  margin: 6px 0 0;
+}
+
+.storage-billing {
+  margin-top: 36px;
+}
+
+.storage-billing-card {
+  border: var(--border);
+  padding: 20px;
+  margin: 20px 0;
+  overflow-wrap: anywhere;
+}
+
+.storage-billing-card .kv-grid {
+  margin: 20px 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 600px) {
+  .storage-billing-card .kv-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.storage-billing-card meter {
+  width: 100%;
+  height: 20px;
+}
+
+.storage-billing-card details {
+  margin-top: 16px;
+}
+
+.storage-billing-card summary {
+  cursor: pointer;
+}
+
+/* a copy-friendly command / value line */
+.mono-line {
+  display: block;
+  background: var(--black);
+  color: var(--white);
+  padding: 10px 12px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+/* --------------------------------------------------------------- badges  -- */
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: var(--border);
+  background: var(--white);
+}
+
+.badge-ok {
+  background: var(--ok-bg);
+  color: var(--ok-ink);
+}
+
+.badge-ok .dot {
+  width: 7px;
+  height: 7px;
+  background: var(--ok-ink);
+}
+
+.badge-muted {
+  color: var(--ink-soft);
+}
+
+.badge-danger {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+/* --------------------------------------------------------------- alerts  -- */
+
+.alert {
+  border: var(--border);
+  padding: 12px 16px;
+}
+
+.alert-error {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.alert-warn {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+
+.alert-ok {
+  background: var(--ok-bg);
+  color: var(--ok-ink);
+}
+
+/* ------------------------------------------------------- provisioning spin -- */
+
+.provisioning {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 48px 24px;
+}
+
+.spinner {
+  width: 32px;
+  height: 32px;
+  border: 4px solid rgba(12, 11, 11, 0.15);
+  border-top-color: var(--blue-200);
+  animation: spin 0.9s steps(8) infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}
+
+/* --------------------------------------------------------------- tables  -- */
+
+.table-scroll {
+  overflow-x: auto;
+  border: var(--border);
+}
+
+/* admin Activity tab: compact metadata, so the message gets the width */
+.events-table .event-meta {
+  white-space: nowrap;
+}
+
+.events-table .event-message {
+  min-width: 320px;
+}
+
+.conversions-table .num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.conversion-list .user-agent {
+  min-width: 260px;
+}
+
+.conversion-list .user-agent .one-line {
+  max-width: 340px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.step-badge {
+  border-color: transparent;
+}
+
+/* Signup steps, in order, light to dark. */
+.step-badge.step-1 { background: #dbeafe; color: #1e3a8a; }
+.step-badge.step-2 { background: #93c5fd; color: #1e3a8a; }
+.step-badge.step-3 { background: #3b82f6; color: #ffffff; }
+.step-badge.step-4 { background: #1d4ed8; color: #ffffff; }
+.step-badge.step-5 { background: #1e3a8a; color: #ffffff; }
+.step-badge.step-6 { background: #0f172a; color: #ffffff; }
+
+.conversion-list .bot-check {
+  min-width: 260px;
+}
+
+.conversion-list .check-badges {
+  display: flex;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+/* One width for every label, the longest being "interaction-missing", so the columns line up. */
+.conversion-list .check-badge {
+  box-sizing: border-box;
+  width: calc(19ch + 18px);
+  justify-content: center;
+  font-family: var(--mono);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.badge.check-fail { background: #fde2e1; color: #8a1c14; border-color: transparent; }
+.badge.check-pass { background: #dcf5e3; color: #14532d; border-color: transparent; }
+.badge.check-minimal { background: #fef3c7; color: #78350f; border-color: transparent; }
+.badge.check-missing { background: #eceff3; color: #475467; border-color: transparent; }
+
+.conversion-list .pages {
+  min-width: 280px;
+  word-break: break-all;
+}
+
+.conversion-list .nowrap,
+.conversions-table .nowrap {
+  white-space: nowrap;
+}
+
+.conversions-table tfoot td {
+  border-top: 2px solid currentColor;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table thead {
+  background: var(--sky-pale);
+}
+
+.table th {
+  text-align: left;
+  color: var(--black);
+  padding: 11px 14px;
+  border-bottom: var(--border);
+  white-space: nowrap;
+}
+
+.table td {
+  padding: 12px 14px;
+  border-bottom: 1.4px solid rgba(12, 11, 11, 0.12);
+  vertical-align: top;
+}
+
+.table tbody tr:last-child td,
+.table tr:last-child td {
+  border-bottom: 0;
+}
+
+.table .row-deleted {
+  opacity: 0.5;
+}
+
+.table-empty {
+  text-align: center;
+  color: var(--ink-soft);
+  padding: 28px 0;
+}
+
+.inline-form {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.input-inline {
+  width: auto;
+  padding: 7px 10px;
+}
+
+.actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ----------------------------------------------------------------- tabs  -- */
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: var(--border);
+  margin: 24px 0 8px;
+}
+
+.tab {
+  text-decoration: none;
+  color: var(--ink-soft);
+  padding: 8px 14px;
+  border: var(--border);
+  border-bottom: 0;
+  background: var(--white);
+  margin-bottom: -1.4px;
+}
+
+.tab:hover {
+  color: var(--black);
+  background: var(--sky-pale);
+}
+
+.tab.is-active {
+  color: var(--black);
+  background: var(--sky-pale);
+}
+
+/* --------------------------------------------------------- promo / invite -- */
+
+.invite-badge {
+  display: inline-block;
+  color: var(--white);
+  background: var(--blue-200);
+  border: var(--border);
+  padding: 4px 10px;
+  box-shadow: 3px 3px 0 var(--black);
+}
+
+.checklist {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.checklist li {
+  position: relative;
+  padding-left: 26px;
+}
+
+.checklist li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 2px;
+  width: 16px;
+  height: 16px;
+  background: var(--blue-100);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 8h2v2H2zM4 10h2v2H4zM6 12h2v2H6zM8 8h2v2H8zM10 6h2v2h-2zM12 4h2v2h-2z'/%3E%3C/svg%3E") no-repeat center / contain;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 8h2v2H2zM4 10h2v2H4zM6 12h2v2H6zM8 8h2v2H8zM10 6h2v2h-2zM12 4h2v2h-2z'/%3E%3C/svg%3E") no-repeat center / contain;
+}
+
+/* --------------------------------------------------------------- narrow  -- */
+
+@media (max-width: 560px) {
+  .page {
+    padding: 40px var(--gutter) 60px;
+  }
+
+  .field-attach {
+    flex-wrap: wrap;
+  }
+
+  .field-suffix {
+    border-left: 0;
+    border-top: var(--border);
+    width: 100%;
+  }
+}
+

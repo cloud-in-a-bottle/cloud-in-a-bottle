@@ -1,10 +1,10 @@
-{#- Owner username (if set) takes precedence over the zone subdomain for the
-   instance name shown in the title + banner. Computed once and reused below. -#}
-{%- set display_name = owner_name() or zone_name() -%}
-{#- The banner is a second way home, so it is a link everywhere except on the dashboard itself. -#}
+{#- The owner's name for the space, shown in the title + masthead. Computed once and reused below. -#}
+{%- set display_name = space_name() -%}
+{#- The logo doubles as the way home, so it is a link everywhere except on the dashboard itself. -#}
 {%- set on_dashboard = request.url.path.rstrip('/') in ('', '/dashboard') -%}
 {# with context: nav_tabs reads `request` to mark the current page #}
 {% from "_components/nav_tabs.html" import nav_tabs with context %}
+{% from "_components/masthead.html" import masthead %}
 {#- Child templates can use page_theme too: settings.html preselects the current choices from it. -#}
 {%- set page_theme = theme() %}
 <!DOCTYPE html>
@@ -13,7 +13,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>{% if display_name %}{{ display_name }}'s personal compute space{% else %}Cloud in a Bottle{% endif %}{% block title_suffix %}{% endblock %}</title>
+  <title>{{ display_name }}{% block title_suffix %}{% endblock %}</title>
   <link rel="icon" type="image/svg+xml" href="{{ static_url('img/favicon.svg') }}">
   {#- The Latin faces every page sets text in. Fetched up front so they are usually in by first paint: swapping
       them in later changes line heights and moves the page. The URLs match fonts.css exactly, or the preload is
@@ -44,14 +44,7 @@
   <div class="deco-grass" aria-hidden="true"></div>
 
   <div class="layout {% block layout_class %}{% endblock %}">
-    <h1 class="banner">
-      {%- set banner_text %}{% if display_name %}{{ display_name }}'s personal compute space{% else %}Cloud in a Bottle{% endif %}{% endset -%}
-      {% if on_dashboard %}
-      <span class="banner__text">{{ banner_text }}</span>
-      {% else %}
-      <a class="banner__text" href="/dashboard" title="Back to the dashboard">{{ banner_text }}</a>
-      {% endif %}
-    </h1>
+    {{ masthead(display_name, on_dashboard) }}
     {{ nav_tabs() }}
     {% block content %}{% endblock %}
   </div>

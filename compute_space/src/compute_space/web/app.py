@@ -24,7 +24,6 @@ from litestar.types import ASGIApp
 from compute_space.config import Config
 from compute_space.config import provide_config
 from compute_space.core import archive_backend
-from compute_space.core.auth.auth import read_owner_username
 from compute_space.core.auth.identity import load_identity_keys
 from compute_space.core.dns.coredns_provider.interface import InternalDnsProvider
 from compute_space.core.domains import Domain
@@ -38,6 +37,8 @@ from compute_space.core.mdns.responder import MdnsResponder
 from compute_space.core.memory_guard import ensure_memory_guard
 from compute_space.core.org_rename import reconcile_app_repo_urls
 from compute_space.core.process_stream import cleanup_all as cleanup_process_streams
+from compute_space.core.space_name import DEFAULT_SPACE_NAME
+from compute_space.core.space_name import read_space_name
 from compute_space.core.startup import check_app_status
 from compute_space.core.startup import retry_pending_default_apps
 from compute_space.core.storage import start_storage_guard
@@ -60,6 +61,7 @@ from compute_space.web.routes.api.identity import identity_routes
 from compute_space.web.routes.api.permissions_v2 import api_permissions_v2_routes
 from compute_space.web.routes.api.services_v2 import api_services_v2_routes
 from compute_space.web.routes.api.settings import api_settings_routes
+from compute_space.web.routes.api.space_name import api_space_name_routes
 from compute_space.web.routes.api.system import system_routes
 from compute_space.web.routes.api.theme import api_theme_routes
 from compute_space.web.routes.api.welcome import api_welcome_routes
@@ -99,27 +101,15 @@ def _template_globals(config: Config, static_dir: Path) -> dict[str, Any]:
         p = primary()
         return p.name if p else ""
 
-    def zone_name() -> str | None:
-        zd = zone_domain()
-        return zd.split(".")[0] if zd else None
-
-    def owner_name() -> str | None:
-        """The owner's configured username, or None if unset / pre-setup.
-
-        Read live (not cached) because the owner can change it from Settings at
-        any time. Exposed as a callable template global so templates can prefer
-        it over ``zone_name`` for headings.
-        """
+    def space_name() -> str:
+        """The owner's name for the space, read live so a change in Settings shows on the next page load."""
         try:
-            db = get_db()
-            try:
-                return read_owner_username(db)
-            finally:
-                db.close()
+            with closing(get_db()) as db:
+                return read_space_name(db)
         except Exception:
             # Never let a heading lookup break page rendering (e.g. pre-init DB).
-            logger.exception("failed to read owner username for template")
-            return None
+            logger.exception("failed to read space name for template")
+            return DEFAULT_SPACE_NAME
 
     def theme() -> Theme:
         """The owner's chosen theme, read live so a change in Settings shows on the next page load."""
@@ -127,15 +117,14 @@ def _template_globals(config: Config, static_dir: Path) -> dict[str, Any]:
             with closing(get_db()) as db:
                 return read_theme(db)
         except Exception:
-            # Like owner_name: a bad theme setting must not take every page down with it.
+            # Like space_name: a bad theme setting must not take every page down with it.
             logger.exception("failed to read theme for template")
             return Theme()
 
     return {
-        "zone_name": zone_name,
         "zone_domain": zone_domain,
         "app_url": app_url,
-        "owner_name": owner_name,
+        "space_name": space_name,
         "theme": theme,
         "static_url": make_static_url(static_dir),
         "source_url": SOURCE_URL,
@@ -267,6 +256,7 @@ def create_app(config: Config, dns_provider: InternalDnsProvider, mdns_responder
             api_permissions_v2_routes,
             api_services_v2_routes,
             api_settings_routes,
+            api_space_name_routes,
             api_theme_routes,
             api_welcome_routes,
             system_routes,
