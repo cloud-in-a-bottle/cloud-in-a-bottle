@@ -1,5 +1,5 @@
 {#- Demo preview switcher, included only when the page is rendered with ?preview=<state> (see web/preview.py).
-    preview.js drives it; ?controls=0 or H hides it. -#}
+    preview.js drives it; ?controls=0 or H hides it, and its Original | New control (or V) sets ?view=. -#}
 <style>
   .pv-bar {
     position: fixed; right: 16px; bottom: 16px; z-index: 2000;
@@ -13,7 +13,9 @@
   .pv-bar button:hover { background: rgb(0 0 0 / 0.06); }
   .pv-bar button[aria-current="true"] { background: #1d1d1d; color: #fff; }
   .pv-bar .pv-sep { width: 1px; height: 16px; background: rgb(0 0 0 / 0.15); margin: 0 2px; }
-  .pv-bar .pv-auto { font-weight: 600; }
+  .pv-bar .pv-view { display: flex; padding: 2px; border-radius: 999px; background: rgb(0 0 0 / 0.07); }
+  .pv-bar .pv-view button { padding: 4px 10px; color: #555; }
+  .pv-bar .pv-view button[aria-pressed="true"] { background: #fff; color: #111; box-shadow: 0 1px 3px rgb(0 0 0 / 0.2); }
   /* Setup preview fields: the real inputs' box, drawn without a form control. */
   .preview-input {
     box-sizing: border-box; width: 100%; height: 28px; padding: var(--space-1) var(--space-2);

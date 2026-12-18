@@ -5,6 +5,7 @@ from typing import Any
 from urllib.parse import urlencode
 
 from litestar import Request
+from litestar import Response
 from litestar import Router
 from litestar import get
 from litestar.di import NamedDependency
@@ -34,9 +35,9 @@ from compute_space.core.service_interface.resolve import resolve_provider
 from compute_space.core.welcome import read_welcome_dismissed
 from compute_space.web.auth.auth import require_owner_auth
 from compute_space.web.helpers.zone import zone_for_request
-from compute_space.web.preview import HOSTED_STATES
 from compute_space.web.preview import PREVIEW_STATES
 from compute_space.web.preview import preview_context
+from compute_space.web.preview import render_original
 
 EDIT_APP_SERVICE_URL = "github.com/cloud-in-a-bottle/claude-code-container/services/open-workspace"
 EDIT_APP_VERSION_SPEC = "<1.0"
@@ -51,15 +52,19 @@ CATALOG_REPO_URL = "https://github.com/cloud-in-a-bottle/app-catalog"
 async def dashboard(
     db: NamedDependency[sqlite3.Connection],
     config: NamedDependency[Config],
+    request: Request[Any, Any, Any],
     preview: FromQuery[str | None] = None,
-) -> Template:
+    view: FromQuery[str | None] = None,
+) -> Template | Response[str]:
     # Demo preview: mock onboarding states, rendered without touching the instance (see web/preview.py).
     if preview in PREVIEW_STATES:
-        if preview in HOSTED_STATES:
-            return Template(template_name="preview_hosted.html", context={"preview": preview})
         if preview == "setup":
-            return Template(template_name="setup.html", context={"claim": "", "preview": "setup"})
-        return Template(template_name="dashboard.html", context=preview_context(preview))
+            template, context = "setup.html", {"claim": "", "preview": "setup"}
+        else:
+            template, context = "dashboard.html", preview_context(preview)
+        if view == "original":
+            return render_original(request, db, template, context)
+        return Template(template_name=template, context=context)
     apps_list = db.execute("SELECT * FROM apps ORDER BY name").fetchall()
     default_ids = default_app_ids(config, apps_list)
     catalog_installed = db.execute("SELECT 1 FROM apps WHERE name = ?", (CATALOG_APP_NAME,)).fetchone() is not None

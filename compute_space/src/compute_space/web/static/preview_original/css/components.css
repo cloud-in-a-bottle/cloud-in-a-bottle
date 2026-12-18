@@ -1,0 +1,1757 @@
+/* Component vocabulary. Each block here is the style contract for one Jinja
+   macro in templates/_components/. */
+
+/* ── Banner ─────────────────────────────────────────────────────────── */
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin: 0 0 var(--space-6);
+  font-size: clamp(var(--text-body-md), 2.2vw, var(--text-body-lg));
+  font-weight: var(--weight-emphasized);
+  line-height: var(--leading-loose);
+  /* The owner name arrives lowercase; title case matches the Figma heading. */
+  text-transform: capitalize;
+}
+
+.banner::before,
+.banner::after {
+  content: "";
+  flex: 1 1 0;
+  min-width: 12px;
+  height: 2px;
+  background: repeating-linear-gradient(to right, currentColor 0 9px, transparent 9px 15px);
+}
+
+.banner__text {
+  text-align: center;
+  color: inherit;
+  text-decoration: none;
+}
+
+a.banner__text:hover {
+  text-decoration: underline;
+}
+
+/* ── Tab strip ──────────────────────────────────────────────────────────
+   The entire compute-space navigation, sitting under the banner on every
+   page: text links on a rule, the current page carried by weight and a bar
+   on the rule. Dashboard on the left, everywhere else grouped on the right,
+   so the row reads as "where you are on one side, the way elsewhere on the
+   other". On a phone the row wraps and the two groups run together. */
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-5);
+  margin: var(--space-2) 0 var(--space-6);
+  border-bottom: var(--border-w) solid var(--fg-border);
+}
+
+/* The bar sits on the rule: the tab reaches 1px past its own box, over the
+   strip's border, and the bottom padding puts it back on the baseline grid. */
+.tabs__tab {
+  margin-bottom: -1px;
+  padding: var(--space-2) 0 calc(var(--space-2) + 1px);
+  border-bottom: 2px solid transparent;
+  color: var(--fg-secondary);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.tabs__tab:hover {
+  color: var(--fg-primary);
+}
+
+.tabs__tab[aria-current="page"] {
+  border-bottom-color: var(--fg-primary);
+  color: var(--fg-primary);
+  font-weight: var(--weight-emphasized);
+}
+
+.tabs__tab--first-right {
+  margin-left: auto;
+}
+
+@media (max-width: 640px) {
+  .tabs__tab--first-right {
+    margin-left: 0;
+  }
+}
+
+/* ── Section header ─────────────────────────────────────────────────── */
+
+.section {
+  margin-bottom: var(--space-6);
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-2);
+}
+
+.section-label {
+  margin: 0;
+  font-size: var(--text-body-sm);
+  font-weight: var(--weight-emphasized);
+  line-height: var(--leading-body-sm);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+
+.section-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+/* Legacy heading style still used by settings/system/diagnostics. */
+h2.section-title {
+  border-bottom: var(--border-w) solid var(--fg-border);
+  padding-bottom: var(--space-1);
+}
+
+/* ── Icons ──────────────────────────────────────────────────────────── */
+
+.icon {
+  display: block;
+  flex: none;
+  object-fit: contain;
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* Matches the .btn min-height, so icon and text buttons line up in a row. */
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  opacity: 0.8;
+}
+
+.icon-btn:not(:disabled):hover {
+  opacity: 1;
+}
+
+.icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (hover: none) {
+  .icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+/* ── Buttons ────────────────────────────────────────────────────────── */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 28px;
+  padding: 3px var(--space-3);
+  font-size: var(--text-body-md);
+  line-height: var(--leading-body-sm);
+  color: var(--fg-primary);
+  background: var(--bg-primary);
+  border: var(--border-w) solid var(--fg-border);
+  border-radius: var(--radius-none);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* Disabled buttons get no hover or press feedback. */
+.btn:not(:disabled, [aria-disabled="true"]):hover {
+  background-image: linear-gradient(var(--interactive-hover), var(--interactive-hover));
+}
+
+.btn:not(:disabled, [aria-disabled="true"]):active {
+  background-image: linear-gradient(var(--interactive-active), var(--interactive-active));
+}
+
+.btn:disabled,
+.btn[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* A link can't be truly disabled, so stop it taking clicks. */
+.btn[aria-disabled="true"] {
+  pointer-events: none;
+}
+
+.btn--primary {
+  background: var(--interactive-primary);
+  border-color: var(--interactive-primary);
+}
+
+.btn--accent {
+  background: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+}
+
+.btn--danger {
+  background: var(--bg-status-negative);
+  border-color: var(--fg-border);
+  color: var(--fg-status-negative);
+}
+
+.btn--block {
+  width: 100%;
+}
+
+@media (hover: none) {
+  .btn {
+    min-height: 36px;
+  }
+}
+
+/* ── Card ───────────────────────────────────────────────────────────── */
+
+/* ── Welcome panel ──────────────────────────────────────────────────────
+   The dashboard's first-visit panel: a headline, then three steps in a row,
+   the current one outlined. Shown until dismissed (see welcome.js). -- */
+
+.welcome {
+  margin-bottom: var(--space-6);
+  padding: var(--space-6);
+  background: var(--bg-surface);
+  border: var(--border-w) solid var(--fg-border);
+  box-shadow: var(--shadow-card);
+}
+
+.welcome__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+/* One size above the type scale's largest, for the one line on the dashboard that greets. */
+.welcome__title {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.3;
+}
+
+/* The app's name in the headline, set like a code value on a grey chip. */
+.welcome__app {
+  padding: 1px var(--space-1);
+  background: var(--bg-secondary);
+  border: var(--border-w) solid var(--fg-border);
+  font-size: 16px;
+  font-weight: var(--weight-regular);
+}
+
+.welcome__dismiss {
+  flex: none;
+  padding: 3px 0 0;
+  border: 0;
+  background: none;
+  color: var(--fg-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.welcome__dismiss:hover {
+  color: var(--fg-primary);
+  text-decoration: underline;
+}
+
+.welcome-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+
+.welcome-step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  background: var(--bg-primary);
+  border: var(--border-w) solid var(--fg-border);
+}
+
+.welcome-step__num {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  background: var(--interactive-primary);
+  border: var(--border-w) solid var(--fg-border);
+  font-size: var(--text-body-sm);
+  font-weight: var(--weight-emphasized);
+}
+
+.welcome-step h3 {
+  margin: 0;
+}
+
+.welcome-step p {
+  flex: 1;
+  margin: 0;
+  color: var(--fg-secondary);
+}
+
+.welcome-step .actions {
+  margin-top: var(--space-2);
+}
+
+.welcome-app {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.welcome-app + .welcome-app {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: var(--border-w) solid var(--fg-border);
+}
+
+.welcome-app__name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.welcome-app__error {
+  display: block;
+  margin-top: var(--space-1);
+  font-family: var(--font-mono);
+  font-size: var(--text-body-sm);
+  overflow-wrap: anywhere;
+}
+
+/* Which step is current, and which is done, follows the panel's state. The first step is always done. */
+.welcome-step--done .welcome-step__num {
+  background: var(--interactive-accent);
+}
+
+.welcome[data-state="installing"] [data-current-when~="installing"],
+.welcome[data-state="running"] [data-current-when~="running"],
+.welcome[data-state="failed"] [data-current-when~="failed"],
+.welcome[data-state="stopped"] [data-current-when~="stopped"],
+.welcome[data-state="none"] [data-current-when~="none"] {
+  outline: 2px solid var(--interactive-primary);
+  outline-offset: -1px;
+}
+
+.welcome[data-state="running"] [data-done-when~="running"] .welcome-step__num {
+  background: var(--interactive-accent);
+}
+
+/* Every state's text and button is in the markup; the one matching the state shows. The headline follows
+   the panel's state, the per-app pieces follow their own app's. */
+.welcome [data-when] {
+  display: none;
+}
+
+.welcome[data-state="installing"] > .welcome__head [data-when~="installing"],
+.welcome[data-state="running"] > .welcome__head [data-when~="running"],
+.welcome[data-state="failed"] > .welcome__head [data-when~="failed"],
+.welcome[data-state="stopped"] > .welcome__head [data-when~="stopped"],
+.welcome-app[data-state="installing"] [data-when~="installing"],
+.welcome-app[data-state="running"] [data-when~="running"],
+.welcome-app[data-state="failed"] [data-when~="failed"],
+.welcome-app[data-state="stopped"] [data-when~="stopped"] {
+  display: inline;
+}
+
+.welcome-app[data-state="installing"] p[data-when~="installing"],
+.welcome-app[data-state="running"] p[data-when~="running"],
+.welcome-app[data-state="failed"] p[data-when~="failed"],
+.welcome-app[data-state="stopped"] p[data-when~="stopped"] {
+  display: block;
+}
+
+.welcome-app[data-state="installing"] .btn[data-when~="installing"],
+.welcome-app[data-state="running"] .btn[data-when~="running"],
+.welcome-app[data-state="failed"] .btn[data-when~="failed"],
+.welcome-app[data-state="stopped"] .btn[data-when~="stopped"],
+.welcome-app[data-state="running"] .badge[data-when~="running"],
+.welcome-app[data-state="failed"] .badge[data-when~="failed"],
+.welcome-app[data-state="stopped"] .badge[data-when~="stopped"] {
+  display: inline-flex;
+}
+
+/* "Setting up" in the disabled button: the app-starting page's pulsing squares at badge scale. */
+.pulse {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 2px;
+}
+
+.pulse span {
+  width: 5px;
+  height: 5px;
+  background: currentColor;
+  opacity: 0.7;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pulse span {
+    animation: pulse-dot 1.2s ease-in-out infinite;
+  }
+
+  .pulse span:nth-child(2) {
+    animation-delay: 0.2s;
+  }
+
+  .pulse span:nth-child(3) {
+    animation-delay: 0.4s;
+  }
+}
+
+@keyframes pulse-dot {
+  50% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+
+@media (max-width: 640px) {
+  .welcome {
+    padding: var(--space-5) var(--space-4);
+  }
+
+  .welcome-steps {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ── Spotlight ──────────────────────────────────────────────────────────
+   A wash over the page that also drains its colour, with the pointed-at
+   controls lifted above it (welcome.js). The overlay lives inside .layout,
+   the page's stacking context, so the controls can rise above it. -- */
+
+.spotlight-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  background: rgb(18 18 18 / 0.35);
+  backdrop-filter: saturate(0.2);
+  -webkit-backdrop-filter: saturate(0.2);
+  animation: spotlight-in 160ms ease-out;
+}
+
+@keyframes spotlight-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.spotlight-target {
+  position: relative;
+  z-index: 501;
+  outline: 3px solid var(--interactive-accent);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 6px rgb(18 18 18 / 0.35), 0 0 24px rgb(0 0 0 / 0.25);
+}
+
+/* ── App list ───────────────────────────────────────────────────────── */
+
+.app-list {
+  box-shadow: var(--shadow-card);
+}
+
+.app-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: var(--space-2) var(--space-4);
+  background: var(--bg-surface);
+  border: var(--border-w) solid var(--fg-border);
+  margin-bottom: -1px;
+}
+
+.app-row:last-child {
+  margin-bottom: 0;
+}
+
+/* Icon, name and status travel together; the actions cluster is the only
+   thing allowed to break onto its own line in a narrow container. */
+.app-row__main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.app-row__name {
+  /* A flex item won't shrink below its content width without min-width:0, so
+     without this the ellipsis never engages and long names push the row wide. */
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-body-md);
+  line-height: var(--leading-body-md);
+  text-overflow: ellipsis;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.app-row__name:hover {
+  text-decoration: underline;
+}
+
+.app-row__alias {
+  color: var(--fg-secondary);
+  font-size: var(--text-body-sm);
+}
+
+.app-row__details {
+  margin-left: auto;
+  padding-left: var(--space-4);
+  color: var(--fg-secondary);
+  font-size: var(--text-body-md);
+  text-decoration: none;
+}
+
+.app-row__details:hover {
+  color: var(--fg-primary);
+  text-decoration: underline;
+}
+
+/* Pointer users only see the link on the row they are pointing at. It stays
+   in flow so the row's geometry never changes, and focus brings it back for
+   keyboard users -- opacity alone would leave a clickable invisible target. */
+@media (hover: hover) and (pointer: fine) {
+  .app-row__details {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s ease;
+  }
+
+  .app-row:hover .app-row__details,
+  .app-row:focus-within .app-row__details {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.status-dot {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  background: var(--fg-disabled);
+}
+
+[data-status="running"] .status-dot {
+  background: var(--fg-status-positive);
+}
+
+[data-status="error"] .status-dot {
+  background: var(--fg-status-negative);
+}
+
+[data-status="building"] .status-dot,
+[data-status="starting"] .status-dot,
+[data-status="removing"] .status-dot {
+  background: var(--fg-status-warning);
+}
+
+/* Status words, still rendered as text on the detail page. */
+.status-running {
+  color: var(--fg-status-positive);
+  font-weight: var(--weight-emphasized);
+}
+
+.status-error {
+  color: var(--fg-status-negative);
+  font-weight: var(--weight-emphasized);
+}
+
+.status-stopped {
+  color: var(--fg-secondary);
+}
+
+.status-building,
+.status-starting,
+.status-removing {
+  color: var(--fg-status-warning);
+}
+
+/* ── Search ─────────────────────────────────────────────────────────── */
+
+.search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.search__icon {
+  position: absolute;
+  left: 6px;
+  width: 14px;
+  height: 14px;
+  opacity: 0.8;
+  pointer-events: none;
+}
+
+input.search__input {
+  width: 26px;
+  max-width: 50vw;
+  padding-left: 26px;
+  background: transparent;
+  border-color: transparent;
+  cursor: pointer;
+  transition: width 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+input.search__input:focus,
+input.search__input:not(:placeholder-shown) {
+  width: 200px;
+  background: var(--bg-primary);
+  border-color: var(--fg-border);
+  cursor: text;
+}
+
+/* ── Info table ─────────────────────────────────────────────────────── */
+/* Every key/value table in the space (system info, app detail, settings).
+   Both columns left-aligned: the values down one of these are unrelated to each
+   other (a size, a percentage, a path), so there is no column of like numbers
+   to line up, and flushing them right would only strand each value half a table
+   away from the label it belongs to. Fixed label width gives them a shared scan
+   edge instead. Right-alignment is for repeated measures in list tables. */
+
+.info-table {
+  table-layout: fixed;
+}
+
+/* `table-layout: fixed` takes the column widths from the first row, which is
+   the header -- a width on the row headers below would never apply. Sized to
+   the longest label the space uses rather than to a share of the table, so the
+   value starts just past it; row headers wrap (white-space: normal) if one ever
+   outgrows it. */
+.info-table thead th:first-child {
+  width: 32%;
+}
+
+.info-table th[scope="row"] {
+  background: transparent;
+  color: var(--fg-secondary);
+  font-weight: var(--weight-emphasized);
+  opacity: 1;
+  white-space: normal;
+}
+
+.info-table td {
+  overflow-wrap: anywhere;
+}
+
+/* A value cell that pairs text with a control (edit affordance, input). */
+.info-table td .info-value {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+@media (max-width: 640px) {
+  .info-table thead th:first-child {
+    width: 40%;
+  }
+}
+
+/* ── Spec list (responsive replacement for key/value tables) ────────── */
+
+.spec {
+  container-type: inline-size;
+  margin: var(--space-4) 0;
+}
+
+.spec-list {
+  display: grid;
+  grid-template-columns: minmax(8rem, 13rem) 1fr;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  font-size: var(--text-body-md);
+}
+
+.spec-list dt {
+  color: var(--fg-secondary);
+}
+
+.spec-list dd {
+  margin: 0;
+  word-break: break-word;
+}
+
+@container (max-width: 34rem) {
+  .spec-list {
+    grid-template-columns: 1fr;
+    gap: var(--space-1);
+  }
+
+  .spec-list dd {
+    margin-bottom: var(--space-3);
+  }
+}
+
+/* ── Misc ───────────────────────────────────────────────────────────── */
+
+.empty {
+  padding: var(--space-6);
+  background: var(--bg-surface);
+  border: var(--border-w) solid var(--fg-border);
+  box-shadow: var(--shadow-card);
+  font-size: var(--text-body-md);
+  text-align: center;
+}
+
+.app-link {
+  font-weight: var(--weight-emphasized);
+  text-decoration: none;
+}
+
+.app-link:hover {
+  text-decoration: underline;
+}
+
+.toast {
+  position: fixed;
+  bottom: calc(var(--grass-height) + var(--space-4));
+  right: var(--space-4);
+  max-width: 28em;
+  padding: var(--space-4);
+  background: var(--bg-primary);
+  border: var(--border-w) solid var(--fg-border);
+  border-left: 4px solid var(--fg-status-warning);
+  box-shadow: var(--shadow-card);
+  font-size: var(--text-body-md);
+  z-index: 1000;
+}
+
+.toast p {
+  margin: 0 0 var(--space-3);
+}
+
+.toast .toast-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+@media (max-width: 640px) {
+  .toast {
+    left: var(--space-4);
+    right: var(--space-4);
+    max-width: none;
+  }
+}
+
+.pie-slice {
+  stroke: var(--bg-primary);
+  stroke-width: 1.5;
+}
+
+.pie-slice:hover {
+  filter: brightness(0.88);
+}
+
+.pie-center-name {
+  font-size: var(--text-body-md);
+  font-weight: var(--weight-emphasized);
+  fill: var(--fg-primary);
+  text-anchor: middle;
+}
+
+.pie-center-size {
+  font-size: var(--text-body-sm);
+  fill: var(--fg-secondary);
+  text-anchor: middle;
+}
+
+/* The archive-backend table still uses a form-table: its values are prose, so
+   the info table's right-aligned value column would read worse. The label
+   column stays plain -- the uppercase tracked treatment on `th` is for data
+   tables, where the header names a column. Stacks on narrow screens so the
+   label does not squeeze the control into a sliver. */
+table.form-table th {
+  width: 12em;
+  background: var(--bg-primary);
+  font-weight: var(--weight-emphasized);
+  letter-spacing: normal;
+  text-transform: none;
+  opacity: 1;
+}
+
+table.form-table input[type="text"],
+table.form-table input[type="password"] {
+  max-width: 24em;
+}
+
+@media (max-width: 640px) {
+  table.form-table,
+  table.form-table tbody,
+  table.form-table tr,
+  table.form-table th,
+  table.form-table td {
+    display: block;
+    width: auto;
+  }
+
+  table.form-table th {
+    border-bottom: 0;
+    font-weight: var(--weight-emphasized);
+  }
+
+  table.form-table td {
+    border-top: 0;
+  }
+}
+
+/* ── Panel (single-purpose pages: login, setup, approvals) ──────────── */
+
+.panel {
+  padding: var(--space-6);
+  background: var(--bg-surface);
+  border: var(--border-w) solid var(--fg-border);
+  box-shadow: var(--shadow-card);
+}
+
+.panel h2 {
+  margin-top: 0;
+}
+
+/* The panel's padding is the only gap at its edges. */
+.panel > :first-child {
+  margin-top: 0;
+}
+
+.panel > :last-child {
+  margin-bottom: 0;
+}
+
+.field {
+  display: block;
+  margin-bottom: var(--space-5);
+}
+
+.field > span,
+.field > label,
+.field__head > label {
+  font-weight: var(--weight-emphasized);
+  display: block;
+  margin-bottom: var(--space-1);
+  font-size: var(--text-body-md);
+}
+
+/* Carries whatever sits beside the label -- an info tip, a badge. */
+.field__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-bottom: var(--space-1);
+}
+
+.field__head > label {
+  margin-bottom: 0;
+}
+
+/* Label, control, explainer are one unit. Whatever the control is -- an input,
+   a button row, a block a script paints -- the label's own margin is the only
+   gap under it, so every field opens on the same rhythm. */
+.field > span + *,
+.field > label + *,
+.field > .field__head + * {
+  margin-top: 0;
+}
+
+.field > .msg,
+.field > .notice {
+  margin-top: var(--space-2);
+  margin-bottom: 0;
+}
+
+.field > .hint,
+.field > .field-error {
+  margin-top: var(--space-1);
+  margin-bottom: 0;
+}
+
+/* An error takes the hint's place rather than stacking under it. */
+.field:has(> .field-error:not([hidden])):not(:has(> input:disabled, > select:disabled, > .field-row > input:disabled, > .field-row > select:disabled)) > .hint,
+.field:has(> .msg--error:not([hidden])) > .hint {
+  display: none;
+}
+
+/* The same height as a desktop .btn, so a control and its Save button line up. */
+.field input:not([type="checkbox"], [type="radio"], [type="file"]),
+.field select {
+  height: 28px;
+}
+
+/* Touch browsers apply :hover on tap and keep it after, which would flash this border. */
+@media (hover: hover) {
+  .field input:not([type="checkbox"], [type="radio"], [type="file"], .invalid, :disabled):hover,
+  .field select:not(.invalid, :disabled):hover {
+    border-color: var(--fg-secondary);
+  }
+}
+
+.field input:not([type="checkbox"], [type="radio"], [type="file"], .invalid, :disabled):focus,
+.field select:not(.invalid, :disabled):focus {
+  border-color: var(--fg-primary);
+}
+
+/* The same treatment as a disabled .btn, so a field and its Save button fade together. */
+.field input:not([type="checkbox"], [type="radio"], [type="file"]):disabled,
+.field select:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* The hint stays fg-secondary: it may say why the field is disabled, and fg-disabled fails WCAG AA contrast. */
+.field:has(> input:disabled, > select:disabled, > .field-row > input:disabled, > .field-row > select:disabled)
+  > :is(label, .field__head > label) {
+  color: var(--fg-disabled);
+}
+
+/* A field is either disabled or in error, and disabled wins: nobody can fix an input they can't edit. */
+.field:has(> input:disabled, > select:disabled, > .field-row > input:disabled, > .field-row > select:disabled)
+  > .field-error {
+  display: none;
+}
+
+.field input.invalid:disabled,
+.field select.invalid:disabled {
+  border-color: var(--fg-border);
+}
+
+/* The darker border marks focus here, so the global outline is switched off. */
+.field input:not([type="checkbox"], [type="radio"], [type="file"]):focus-visible,
+.field select:focus-visible {
+  outline: none;
+}
+
+/* The same height as a touch .btn. iOS zooms the page into any input under 16px. */
+@media (hover: none) {
+  .field input:not([type="checkbox"], [type="radio"], [type="file"]),
+  .field select {
+    height: 36px;
+    font-size: var(--text-body-lg);
+  }
+
+  .field > span,
+  .field > label,
+  .field__head > label,
+  .hint,
+  .field > .field-error {
+    font-size: var(--text-body-md);
+    line-height: var(--leading-body-md);
+  }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+
+/* ── Action bar ─────────────────────────────────────────────────────── */
+
+.action-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-4) 0;
+}
+
+.app-definition-modes {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+#app-definition-preview > summary {
+  cursor: pointer;
+  font-size: var(--text-body-md);
+}
+
+#app-definition-preview > summary:focus-visible {
+  outline: 2px solid var(--fg-primary);
+  outline-offset: 1px;
+}
+
+#app-definition-load {
+  overflow-wrap: anywhere;
+}
+
+#app-definition-file {
+  max-width: 100%;
+}
+
+#app-definition-apps > li {
+  margin-block: var(--space-2);
+}
+
+/* ── Deploy page ────────────────────────────────────────────────────── */
+
+.port-mappings {
+  margin-top: var(--space-4);
+}
+
+.catalog-callout {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-5) var(--space-4);
+  margin: var(--space-4) 0 var(--space-7);
+  padding: var(--space-5);
+  background: var(--bg-surface);
+  border: var(--border-w) solid var(--fg-border);
+  box-shadow: var(--shadow-card);
+}
+
+/* Nudged down so the icon's top edge sits on the h3 cap-height rather than
+   centring against the whole two-line text block. */
+.catalog-callout .callout-icon {
+  align-self: flex-start;
+  margin-top: var(--space-1);
+}
+
+/* Grows to absorb the free space so the button stays pinned right, and can
+   shrink so the paragraph wraps before the icon is orphaned onto its own row. */
+.catalog-callout .callout-text {
+  flex: 1 1 12rem;
+}
+
+.catalog-callout h3 {
+  margin: 0 0 var(--space-1);
+}
+
+.catalog-callout p {
+  margin: 0;
+  color: var(--fg-secondary);
+  font-size: var(--text-body-md);
+}
+
+.catalog-callout .callout-action {
+  margin-left: auto;
+}
+
+.repo-url-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.repo-url-row input {
+  flex: 1 1 16rem;
+}
+
+details.url-help {
+  margin-top: var(--space-3);
+  color: var(--fg-secondary);
+  font-size: var(--text-body-md);
+}
+
+details.url-help summary {
+  cursor: pointer;
+}
+
+details.url-help ul {
+  margin: var(--space-2) 0 0;
+}
+
+/* ── Sortable table headers (diagnostics) ───────────────────────────── */
+
+th.sortable {
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+th.sortable:hover {
+  background-image: linear-gradient(var(--interactive-hover), var(--interactive-hover));
+}
+
+/* ── Usage charts (system info) ─────────────────────────────────────── */
+
+/* Equal columns, so each chart's size is set by the page width and never by
+   what it holds: a chart that loads, or shows a short message instead of a
+   donut, doesn't reflow the row. Four fit across the content column. */
+.usage-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  align-items: start;
+  gap: var(--space-6);
+  margin: var(--space-2) 0;
+}
+
+.usage-chart {
+  text-align: center;
+}
+
+.usage-chart h3 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-body-md);
+}
+
+/* The donut's square, whatever the chart holds: the donut or a message. */
+.usage-chart__body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 200px;
+  aspect-ratio: 1;
+  margin: 0 auto;
+}
+
+.usage-chart__body .usage-pie {
+  width: 100%;
+  height: 100%;
+}
+
+/* ── Info tip ───────────────────────────────────────────────────────── */
+/* An explanation parked behind an icon. Pointer users get it on hover; the
+   button pins it open for touch and keyboard. The body resets the inherited
+   type, because a tip usually sits inside an uppercase tracked label. */
+
+.info-tip {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+.info-tip__toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: help;
+  opacity: 0.6;
+}
+
+.info-tip__toggle:hover,
+.info-tip__toggle[aria-expanded="true"] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .info-tip__toggle {
+    width: 32px;
+    height: 32px;
+    margin: -6px;
+  }
+}
+
+.info-tip__body {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  z-index: 20;
+  width: max-content;
+  max-width: min(300px, 72vw);
+  padding: var(--space-3) var(--space-4);
+  background: var(--bg-primary);
+  border: var(--border-w) solid var(--fg-border);
+  box-shadow: var(--shadow-card);
+  color: var(--fg-secondary);
+  font-size: var(--text-body-md);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-body-md);
+  letter-spacing: normal;
+  text-align: left;
+  text-transform: none;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.12s ease, visibility 0.12s;
+}
+
+/* Where the tip hangs before js measures it against the viewport. */
+.info-tip__body--start { left: 0; }
+.info-tip__body--end { right: 0; }
+
+.info-tip__body > :last-child {
+  margin-bottom: 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .info-tip:hover .info-tip__body {
+    visibility: visible;
+    opacity: 1;
+  }
+}
+
+.info-tip__toggle[aria-expanded="true"] + .info-tip__body {
+  visibility: visible;
+  opacity: 1;
+}
+
+/* ── Badge ──────────────────────────────────────────────────────────────
+   Square status chip, derived from the "+ NEW" button in the Figma: flat
+   pastel fill, 1px border, body sm emphasized. Replaces the ad-hoc
+   coloured <span>s the page scripts used to emit. */
+
+.badge {
+  font-weight: var(--weight-emphasized);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 1px var(--space-2);
+  border: var(--border-w) solid var(--fg-border);
+  background: var(--bg-surface);
+  color: var(--fg-secondary);
+  font-size: var(--text-body-sm);
+  line-height: var(--leading-body-sm);
+  white-space: nowrap;
+}
+
+.badge--ok {
+  background: var(--bg-status-positive);
+  color: var(--fg-status-positive);
+}
+
+.badge--info {
+  background: var(--bg-status-info);
+  color: var(--fg-status-info);
+}
+
+.badge--warn {
+  background: var(--bg-status-warning);
+  color: var(--fg-status-warning);
+}
+
+.badge--error {
+  background: var(--bg-status-negative);
+  border-color: var(--fg-border);
+  color: var(--fg-status-negative);
+}
+
+/* ── Notices ────────────────────────────────────────────────────────────
+   Same tints as the badges at panel scale, with a 3px bar carrying the
+   status so the message itself stays plain text. */
+
+.notice {
+  padding: var(--space-3) var(--space-4);
+  margin: var(--space-3) 0;
+  background: var(--bg-status-info);
+  border: var(--border-w) solid var(--fg-border);
+  border-left-width: 3px;
+  font-size: var(--text-body-md);
+}
+
+.notice--ok {
+  background: var(--bg-status-positive);
+}
+
+.notice--warn {
+  background: var(--bg-status-warning);
+}
+
+.notice--error {
+  background: var(--bg-status-negative);
+  border-color: var(--fg-border);
+  color: var(--fg-status-negative);
+}
+
+/* ── Meter ──────────────────────────────────────────────────────────────
+   Blocky progress bar. The segmented fill echoes the pixel-art clouds and
+   grass rather than reading as a smooth modern progress bar. */
+
+.meter {
+  height: 12px;
+  margin: var(--space-2) 0;
+  background: var(--bg-primary);
+  border: var(--border-w) solid var(--fg-border);
+  overflow: hidden;
+}
+
+.meter__fill {
+  height: 100%;
+  background: repeating-linear-gradient(to right,
+    var(--interactive-primary) 0 10px, transparent 10px 14px);
+}
+
+.meter__fill--ok { background: repeating-linear-gradient(to right, var(--fg-status-positive) 0 10px, transparent 10px 14px); }
+.meter__fill--warn { background: repeating-linear-gradient(to right, var(--fg-status-warning) 0 10px, transparent 10px 14px); }
+.meter__fill--error { background: repeating-linear-gradient(to right, var(--fg-status-negative) 0 10px, transparent 10px 14px); }
+
+/* ── Form controls ──────────────────────────────────────────────────────
+   Native checkboxes and selects arrive rounded and OS-tinted, which fights
+   the sharp-cornered flat treatment everywhere else. */
+
+input[type="checkbox"],
+input[type="radio"] {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  flex: none;
+  background: var(--bg-primary);
+  border: var(--border-w) solid var(--fg-border);
+  display: inline-grid;
+  place-content: center;
+  cursor: pointer;
+}
+
+input[type="checkbox"]:checked,
+input[type="checkbox"]:indeterminate,
+input[type="radio"]:checked {
+  background: var(--interactive-primary);
+  border-color: var(--fg-border);
+}
+
+input[type="checkbox"]:checked::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  background: var(--fg-primary);
+}
+
+input[type="checkbox"]:indeterminate::before {
+  content: "";
+  width: 6px;
+  height: 2px;
+  background: var(--color-text);
+}
+
+input[type="radio"]:checked::before {
+  content: "";
+  width: 4px;
+  height: 4px;
+  background: var(--fg-primary);
+}
+
+select {
+  appearance: none;
+  padding-right: var(--space-6);
+  background-image: linear-gradient(45deg, transparent 50%, var(--fg-primary) 50%),
+                    linear-gradient(135deg, var(--fg-primary) 50%, transparent 50%);
+  background-position: right 12px top 55%, right 7px top 55%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+
+/* ── Field rows ─────────────────────────────────────────────────────────
+   .field stacks an emphasized label over its control; .field-row is
+   the inline variant used by the "add domain" / "create token" bars. */
+
+.field-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin: var(--space-4) 0;
+}
+
+.field-row .field {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+/* Inputs default to width:100%, which in a field-row consumed the whole line
+   and pushed the adjacent button onto its own row. */
+.field-row > input,
+.field-row > select {
+  flex: 1 1 16rem;
+  width: auto;
+  min-width: 0;
+  max-width: 26rem;
+}
+
+/* A number is a handful of digits; the 20-character default made it as wide as
+   the free-text field beside it. */
+.field-row .field > input[type="number"] {
+  width: 7rem;
+}
+
+/* An "add a thing" bar: the free-text field takes the slack and the submit
+   sits at the right edge, clear of the inputs it acts on. */
+.field-row--add > .field:first-child {
+  flex: 1 1 14rem;
+}
+
+.field-row--add > .btn {
+  margin-left: auto;
+}
+
+/* A checkbox has no label above it, so bottom-aligning it in the row leaves it
+   sitting below the neighbouring inputs' text. */
+.field-row > .field--check {
+  padding-bottom: var(--space-1);
+}
+
+/* "Update every day at [time] [timezone]" reads as one sentence, so it gets the whole line rather than the
+   usual field width, and the time keeps its natural width instead of stretching. */
+.field > .field-row--schedule {
+  max-width: none;
+}
+
+.field-row--schedule > input[type="time"] {
+  flex: none;
+  width: auto;
+}
+
+/* A select is as wide as its longest option, and some zone names are long; it takes the rest of the line instead,
+   and drops to a line of its own on a phone. */
+.field-row--schedule > select {
+  flex: 1 1 12rem;
+  width: 0;
+  max-width: none;
+}
+
+.field > input,
+.field > select,
+.field > .field-row {
+  max-width: 32rem;
+}
+
+/* Controls that can't be used in the current state; a notice under the row says why. */
+.field-row--disabled {
+  opacity: 0.45;
+}
+
+.field-row--disabled,
+.field-row--disabled * {
+  cursor: not-allowed;
+}
+
+.field--check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-body-md);
+}
+
+/* A checkbox that is the whole field sits directly in a .field, where
+   `.field > label` would make it a block and drop the text below the box. */
+.field > .field--check {
+  display: flex;
+}
+
+.field--check > span {
+  margin: 0;
+  letter-spacing: normal;
+  text-transform: none;
+  opacity: 1;
+}
+
+/* ── Copyable value ─────────────────────────────────────────────────────
+   One-time secrets (API tokens) shown for copying. */
+
+.copy-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.copy-field code {
+  flex: 1 1 20rem;
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  background: var(--bg-primary);
+  border: var(--border-w) solid var(--fg-border);
+  user-select: all;
+  word-break: break-all;
+}
+
+/* ── Charts (system info) ───────────────────────────────────────────────
+   Donuts stay for multi-segment breakdowns, where proportion between parts
+   is the point; single values use .meter instead. Flat fills, no gradients. */
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-1) var(--space-3);
+  margin-top: var(--space-2);
+  font-size: var(--text-body-sm);
+}
+
+.chart-legend__swatch {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: var(--space-1);
+}
+
+/* ── Log list (update progress) ─────────────────────────────────────────── */
+
+.log-list {
+  font-family: var(--font-mono);
+  margin: 0;
+  padding: var(--space-3);
+  list-style: none;
+  background: var(--fg-primary);
+  color: var(--fg-inverted);
+  font-size: var(--text-body-sm);
+  max-height: 30em;
+  overflow-y: auto;
+}
+
+.log-list li {
+  display: flex;
+  gap: var(--space-3);
+  padding: 1px 0;
+}
+
+.log-list .ts {
+  flex: none;
+  color: var(--fg-inverted-secondary);
+}
+
+.is-expired td {
+  color: var(--fg-secondary);
+}
+
+/* ── Inline message ─────────────────────────────────────────────────────
+   Coloured text in a tone: feedback beside a control after an action, or a
+   state label in a table. The message() macro, filled in from page scripts
+   with dom.setMessage(). A notice is the panel-scale version. */
+
+.msg {
+  font-size: var(--text-body-md);
+}
+
+.msg--ok { color: var(--fg-status-positive); }
+.msg--warn { color: var(--fg-status-warning); }
+.msg--error { color: var(--fg-status-negative); }
+
+.rule {
+  height: 0;
+  margin: var(--space-6) 0;
+  border: 0;
+  border-top: var(--border-w) solid var(--fg-border);
+}
+
+.panel .field:last-child {
+  margin-bottom: 0;
+}
+
+.log-output--tall {
+  max-height: 120em;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* ── Terminal ───────────────────────────────────────────────────────────
+   Breaks out of the content column to the full viewport width; sharp
+   corners, matching the log-output surface. */
+
+.terminal-frame {
+  width: calc(100vw - 2 * var(--layout-gutter));
+  margin-left: calc((100% - 100vw) / 2 + var(--layout-gutter));
+  height: calc(100vh - 220px);
+  min-height: 20em;
+  padding: var(--space-2);
+  background: var(--fg-primary);
+  border: var(--border-w) solid var(--fg-border);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+.terminal-frame > #terminal {
+  width: 100%;
+  height: 100%;
+}
+
+/* ── App detail ─────────────────────────────────────────────────────────
+   The status is the one fact the page exists to report, so it is set a size
+   larger than the rows around it. The actions table pairs each button with a
+   plain-language note about what it does. */
+
+.info-table tr.status-row th[scope="row"],
+.info-table tr.status-row td {
+  padding-top: var(--space-3);
+  padding-bottom: var(--space-3);
+}
+
+.status-row td {
+  font-size: var(--text-body-lg);
+  text-transform: capitalize;
+}
+
+/* The dot is drawn on the status word itself, so it takes the word's colour
+   rather than the brighter swatch the dashboard list uses at 5px. */
+.status-value {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.status-value::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  background: currentColor;
+}
+
+/* The hint under the git URL input is a sentence, not another inline control,
+   so it takes the full row of the flex value cell. */
+.info-table td .info-value .hint {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* table-layout: fixed sizes the columns from the header row, so the width
+   belongs on the <thead> cell rather than the row headers. */
+.action-table thead th:first-child {
+  width: 62%;
+}
+
+.action-table th[scope="row"] {
+  white-space: normal;
+}
+
+.action-note {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--fg-secondary);
+  font-weight: var(--weight-emphasized);
+  text-transform: none;
+}
+
+.action-note--danger {
+  color: var(--fg-status-negative);
+}
+
+/* Two columns on a phone squeeze the notes into a sliver, so each action
+   stacks instead: label, note, then the button on its own line. */
+@media (max-width: 640px) {
+  .action-table,
+  .action-table tbody,
+  .action-table tbody tr,
+  .action-table tbody th[scope="row"],
+  .action-table tbody td {
+    display: block;
+    width: auto;
+  }
+
+  .action-table thead {
+    display: none;
+  }
+
+  .action-table tbody tr {
+    border-bottom: var(--border-w) solid var(--fg-border);
+  }
+
+  .action-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .action-table tbody th[scope="row"],
+  .action-table tbody td {
+    border-bottom: 0;
+  }
+
+  .action-table tbody td {
+    padding-top: var(--space-2);
+  }
+}
+
+/* ── Settings ───────────────────────────────────────────────────────────
+   Every section on the settings page is a panel of stacked fields. The
+   panel is the page's surface, so tables and inline forms inside one drop
+   a shade to separate from it. */
+
+.panel table {
+  background: var(--bg-secondary);
+}
+
+.panel .table-scroll {
+  box-shadow: none;
+}
+
+/* An explainer inside a cell annotates 14px table text, so it stays at the
+   small size on touch screens rather than outweighing the value it belongs to. */
+.panel table .hint {
+  font-size: var(--text-body-sm);
+}
+
+/* An "empty" placeholder inside a panel is a line of prose, not a second box. */
+.panel .empty {
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  color: var(--fg-secondary);
+  text-align: left;
+}
+
+/* A disclosed sub-form: stacked inputs share one width so the column of
+   fields has a single right edge. */
+.field-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: 26rem;
+}
+
+.field > .field-stack {
+  margin-top: var(--space-2);
+}
+
+.field-stack > .actions {
+  margin-top: var(--space-2);
+}
+
+/* Row actions are one icon wide and hang off the right edge of the table. */
+.col-actions {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+}
+
+/* An inline-flex button sits on the text baseline, which leaves a descender's
+   worth of dead space under it and grows the row. */
+td.col-actions,
+td.col-actions .icon-btn {
+  vertical-align: middle;
+}
+
+/* Status words are read, not clicked. A filled chip beside a real button
+   reads as a second button, so these carry colour and weight only. */
+@media (max-width: 640px) {
+  /* The gutter is doing most of the framing on a phone; a 24px inset on top of
+     it leaves the tables almost no width. */
+  .panel {
+    padding: var(--space-5) var(--space-4);
+  }
+
+  /* Stacked, the controls in an add-a-thing bar each want the full width;
+     the submit stays right-aligned on its own line. */
+  .field-row--add {
+    row-gap: var(--space-4);
+  }
+
+  .field-row--add > .field {
+    flex: 1 1 100%;
+  }
+
+  .field-row--add > .field > input,
+  .field-row--add > .field > select {
+    max-width: none;
+  }
+}

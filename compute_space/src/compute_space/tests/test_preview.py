@@ -94,21 +94,22 @@ def test_real_setup_form_keeps_its_password_inputs() -> None:
     assert "novalidate" not in html and "preview-input" not in html and "username-validation.js" in html
 
 
-def test_hosted_preview_states_render_without_form_controls(cfg: Config) -> None:  # noqa: F811
-    before = _dump(cfg)
-    expected = {
-        "signup": "Create your account",
-        "configure": "Your space comes with <strong>Mealie</strong>",
-        "provisioning": "Provisioning your space",
-    }
+def test_hosted_signup_states_are_gone(cfg: Config) -> None:  # noqa: F811
     with _client(cfg) as client:
-        for state, text in expected.items():
-            resp = client.get(f"/dashboard?preview={state}")
-            assert resp.status_code == 200, state
-            assert text in resp.text, state
-            assert f'data-preview="{state}"' in resp.text
-            assert "<input" not in resp.text and "<textarea" not in resp.text
-    assert _dump(cfg) == before
+        real = client.get("/dashboard").text
+        for state in ("signup", "configure", "provisioning"):
+            assert client.get(f"/dashboard?preview={state}").text == real, state
+
+
+def test_switcher_offers_the_six_bottle_states_and_no_auto_play() -> None:
+    js = (Path(preview_module.__file__).parent / "static/js/preview.js").read_text()
+    states = re.search(r"var STATES = \[([^\]]*)\]", js)
+    assert states and re.findall(r"'(\w+)'", states.group(1)) == list(preview_module.PREVIEW_STATES)
+    assert preview_module.PREVIEW_STATES == ("setup", "deploying", "ready", "failed", "none", "dismissed")
+    # Number keys index STATES, so 1-6 are the six states and 7-9 do nothing.
+    assert "n >= 1 && n <= STATES.length) location.href = url(STATES[n - 1])" in js
+    for gone in ("signup", "configure", "provisioning", "Auto-play", "play", "pv-flow", "sessionStorage"):
+        assert gone not in js, gone
 
 
 def test_switcher_stays_above_the_tour() -> None:
@@ -117,3 +118,42 @@ def test_switcher_stays_above_the_tour() -> None:
     bar = re.search(r"\.pv-bar \{[^}]*z-index: (\d+)", (web / "templates/_components/preview_bar.html").read_text())
     tour = re.search(r"\n\.tour \{[^}]*z-index: (\d+)", (web / "static/css/components.css").read_text())
     assert bar and tour and int(bar.group(1)) > int(tour.group(1))
+
+
+def _original_panel_state(body: str) -> str | None:
+    match = re.search(r'<section class="welcome" id="welcome" data-state="([a-z]+)"', body)
+    return match.group(1) if match else None
+
+
+def test_original_view_renders_pr_541(cfg: Config) -> None:  # noqa: F811
+    """``view=original`` is PR #541's onboarding and UI: the banner, the Deploy tab, the flat list, no tour."""
+    before = _dump(cfg)
+    expected = {"deploying": "installing", "ready": "running", "failed": "failed", "none": "none"}
+    with _client(cfg) as client:
+        for state in (*expected, "dismissed"):
+            body = client.get(f"/dashboard?preview={state}&view=original").text
+            assert _original_panel_state(body) == expected.get(state), state
+            assert '<h1 class="banner">' in body and 'id="app-list"' in body, state
+            assert re.search(r'class="tabs__tab[^"]*" href="/add_app"', body), state
+            assert "masthead" not in body and "lockup" not in body and 'class="tour"' not in body, state
+            assert "data-group" not in body and "btn--cta" not in body, state
+            assert "preview_original/css/components.css" in body and "preview_original/js/welcome.js" in body
+            assert f'data-preview="{state}"' in body and """'{"apiAppsUrl": null}'""" in body
+        setup = client.get("/dashboard?preview=setup&view=original").text
+        assert '<h1 class="banner">' in setup and "lockup" not in setup
+        assert "preview_original/css/components.css" in setup and 'data-preview="setup"' in setup
+        assert "<input" not in setup and setup.count('class="preview-input"') == 3
+        assert client.get("/dashboard?view=original").text == client.get("/dashboard").text
+    assert _dump(cfg) == before
+
+
+def test_new_view_is_the_default(cfg: Config) -> None:  # noqa: F811
+    with _client(cfg) as client:
+        for state in ("deploying", "ready", "setup"):
+            new = client.get(f"/dashboard?preview={state}&view=new").text
+            assert new == client.get(f"/dashboard?preview={state}").text, state
+            assert "preview_original" not in new and '<h1 class="banner">' not in new, state
+        deploying = client.get("/dashboard?preview=deploying").text
+        assert _panel_state(deploying) == "installing" and 'class="masthead"' in deploying
+        assert 'data-group="default"' in deploying and 'id="app-list"' not in deploying
+        assert 'class="lockup"' in client.get("/dashboard?preview=setup").text

@@ -307,7 +307,4 @@
   tour.hidden = false;
   document.body.classList.add('tour-open');
   show(0);
-
-  // For the demo preview's auto-play.
-  window.welcomeTour = { go: function (i) { if (tour.isConnected) show(i); } };
 })();
