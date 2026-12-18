@@ -20,6 +20,7 @@ def test_baseline_package_commands_are_unattended(tmp_path: Path, monkeypatch: p
         "assert 'UCF_FORCE_CONFFNEW' not in os.environ\n"
         "assert 'Dpkg::Options::=--force-confdef' in sys.argv\n"
         "assert 'Dpkg::Options::=--force-confold' in sys.argv\n"
+        "assert 'DPkg::Lock::Timeout=300' in sys.argv\n"
         "assert os.getpgrp() == int(os.environ['APT_PROCESS_GROUP'])\n"
         "assert sys.stdin.read() == ''\n"
         "with open(os.environ['APT_CALLS'], 'a') as log:\n"

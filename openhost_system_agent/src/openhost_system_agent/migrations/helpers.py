@@ -76,14 +76,27 @@ def run(*cmd: str) -> None:
     subprocess.run(cmd, check=True)
 
 
+APT_LOCK_TIMEOUT_S = 300
+
+
 def run_apt_get(*args: str, check: bool = True) -> None:
     """Run unattended package operations without replacing locally configured files."""
     env = {**os.environ, "DEBIAN_FRONTEND": "noninteractive", "UCF_FORCE_CONFFOLD": "1"}
     env.pop("UCF_FORCE_CONFFNEW", None)
     # Deployment/update supervisors own the deadline and terminate the whole
     # migration process tree, including dpkg and package configuration scripts.
+    # The lock timeout waits out apt's own timers (apt-daily), which can hold the lock right after a boot or resume.
     subprocess.run(
-        ["apt-get", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold", *args],
+        [
+            "apt-get",
+            "-o",
+            "Dpkg::Options::=--force-confdef",
+            "-o",
+            "Dpkg::Options::=--force-confold",
+            "-o",
+            f"DPkg::Lock::Timeout={APT_LOCK_TIMEOUT_S}",
+            *args,
+        ],
         env=env,
         stdin=subprocess.DEVNULL,
         check=check,
