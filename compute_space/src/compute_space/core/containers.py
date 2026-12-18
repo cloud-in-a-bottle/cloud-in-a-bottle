@@ -25,6 +25,7 @@ import sqlite3
 import subprocess
 from datetime import UTC
 from datetime import datetime
+from pathlib import Path
 from typing import NoReturn
 
 import attr
@@ -276,14 +277,15 @@ def _bind_mount_arg(host_path: str, container_path: str, *, read_only: bool = Fa
     return f"{host_path}:{container_path}:{options}"
 
 
-def _require_real_directory(path: str) -> None:
-    """Refuse to bind-mount ``path`` unless it is a directory and not a symlink.
-
-    A per-app data directory can be replaced by a symlink through a writable
-    parent mount; mounting it would expose whatever the link points at.
-    """
-    if os.path.islink(path) or not os.path.isdir(path):
-        raise RuntimeError(f"Refusing to mount {path}: not a real directory")
+def _require_real_directory(tier: str, path: str, *, create: bool = False) -> None:
+    """Trust the configured data root, but check every directory from the tier down."""
+    current = Path(tier).parent
+    for part in Path(path).relative_to(current).parts:
+        current /= part
+        if create and not os.path.lexists(current):
+            current.mkdir(exist_ok=True)
+        if part == ".." or current.is_symlink() or not current.is_dir():
+            raise RuntimeError(f"Refusing to mount {path}: {current} is not a real directory")
 
 
 def app_data_dir(data_dir: str, app_name: str) -> str:
@@ -408,7 +410,8 @@ def run_container(
     # handled by the reload route before run_container is called.
     # max-size=1mb is kept as a safety net against unbounded growth between reloads.
     container_log_file = os.path.join(app_temp_dir, "container.log")
-    os.makedirs(app_temp_dir, exist_ok=True)
+    # Logs use this path even when the app doesn't request a temp mount.
+    _require_real_directory(temp_data_dir, app_temp_dir, create=True)
 
     cmd.extend(
         [
@@ -429,7 +432,9 @@ def run_container(
 
     if wants_all_app_data:
         # Mount the permanent and temporary parent dirs for all apps.
-        cmd.extend(["-v", _bind_mount_arg(os.path.join(data_dir, "app_data"), f"{CONTAINER_ROOT}/app_data")])
+        all_data_dir = os.path.join(data_dir, "app_data")
+        _require_real_directory(data_dir, all_data_dir)
+        cmd.extend(["-v", _bind_mount_arg(all_data_dir, f"{CONTAINER_ROOT}/app_data")])
         cmd.extend(
             [
                 "-v",
@@ -441,19 +446,19 @@ def run_container(
         )
     else:
         if has_app_data:
-            _require_real_directory(host_app_data_dir)
+            _require_real_directory(data_dir, host_app_data_dir)
             cmd.extend(["-v", _bind_mount_arg(host_app_data_dir, c_app_data)])
         if has_app_temp:
-            _require_real_directory(app_temp_dir)
             cmd.extend(["-v", _bind_mount_arg(app_temp_dir, c_app_temp)])
 
     if wants_all_app_data:
         # Cross-app access is permissive — skip the archive mount when
         # the tier isn't configured rather than refusing to start.
         if os.path.isdir(archive_dir):
+            _require_real_directory(archive_dir, archive_dir)
             cmd.extend(["-v", _bind_mount_arg(archive_dir, f"{CONTAINER_ROOT}/app_archive")])
     elif has_app_archive:
-        _require_real_directory(app_archive_dir)
+        _require_real_directory(archive_dir, app_archive_dir)
         cmd.extend(["-v", _bind_mount_arg(app_archive_dir, c_app_archive)])
 
     # Structured port mappings: bind TCP+UDP on 0.0.0.0.  host_port

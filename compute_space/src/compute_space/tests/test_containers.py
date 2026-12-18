@@ -432,6 +432,41 @@ def _run_and_capture(
     return run_cmds[0]
 
 
+@pytest.mark.parametrize("all_data", [False, True])
+@pytest.mark.parametrize("parent", ["persistent", "persistent/app_data", "temp", "temp/app_temp_data", "archive"])
+def test_run_container_refuses_symlinked_parents(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, parent: str, all_data: bool
+) -> None:
+    manifest = _basic_manifest(app_data=True, app_temp_data=True, app_archive=True, access_all_app_data=all_data)
+    link = tmp_path / parent
+    link.parent.mkdir(parents=True, exist_ok=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    link.symlink_to(outside, target_is_directory=True)
+    with pytest.raises(RuntimeError, match="not a real directory"):
+        _run_and_capture(monkeypatch, manifest=manifest, tmp_path=tmp_path)
+
+
+def test_run_container_allows_symlinked_data_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = tmp_path / "root"
+    root.symlink_to(tmp_path, target_is_directory=True)
+    manifest = _basic_manifest(app_data=True, app_temp_data=True, app_archive=True)
+    _run_and_capture(monkeypatch, manifest=manifest, tmp_path=root)
+
+
+def test_log_setup_does_not_create_directories_through_symlink(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _patch_subprocess_run(monkeypatch, lambda *args, **kwargs: pytest.fail("unexpected podman call"))
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (tmp_path / "temp").symlink_to(outside, target_is_directory=True)
+    manifest = _basic_manifest(app_data=False, app_temp_data=False)
+    with pytest.raises(RuntimeError, match="not a real directory"):
+        run_container(manifest.name, "image", manifest, 9001, {}, str(tmp_path), str(tmp_path / "temp"), str(tmp_path))
+    assert not list(outside.iterdir())
+
+
 @pytest.mark.parametrize("tier", ["app_data", "app_temp_data", "app_archive"])
 def test_run_container_refuses_symlinked_per_app_directories(
     tmp_path, monkeypatch: pytest.MonkeyPatch, tier: str
@@ -638,7 +673,7 @@ def test_run_container_access_all_app_data_skips_archive_when_missing(
     data_dir = str(tmp_path / "persistent")
     temp_data_dir = str(tmp_path / "temp")
     archive_dir = str(tmp_path / "archive-not-mounted")
-    os.makedirs(data_dir, exist_ok=True)
+    os.makedirs(os.path.join(data_dir, "app_data"), exist_ok=True)
     os.makedirs(temp_data_dir, exist_ok=True)
     os.makedirs(os.path.join(temp_data_dir, "app_temp_data", manifest.name), exist_ok=True)
 
