@@ -26,7 +26,10 @@ from compute_space.core.auth.auth import DEFAULT_OWNER_USERNAME
 from compute_space.core.auth.auth import read_owner_username
 from compute_space.core.auth.permissions_v2 import grant_permission_v2
 from compute_space.core.containers import BUILD_CACHE_CORRUPT_MARKER
+from compute_space.core.containers import app_build_log_path
 from compute_space.core.containers import app_image_tag
+from compute_space.core.containers import app_log_dir
+from compute_space.core.containers import append_text_log
 from compute_space.core.containers import build_image
 from compute_space.core.containers import is_container_running
 from compute_space.core.containers import remove_image
@@ -946,9 +949,7 @@ def app_log_writer(app_name: str, config: Config) -> Callable[[str], None]:
 
     def _log(msg: str) -> None:
         logger.info("{}: {}", app_name, msg)
-        os.makedirs(os.path.dirname(log_file), exist_ok=True)
-        with open(log_file, "a") as f:
-            f.write(msg + "\n")
+        append_text_log(log_file, msg + "\n")
 
     return _log
 
@@ -967,12 +968,12 @@ def restart_app_process(app_id: str, db: sqlite3.Connection, config: Config) -> 
 
 def app_log_path(app_name: str, config: Config) -> str:
     """Return the build log file path for an app."""
-    return os.path.join(config.temporary_data_dir, "app_temp_data", app_name, "docker.log")
+    return app_build_log_path(app_name, config.temporary_data_dir)
 
 
 def app_container_log_path(app_name: str, config: Config) -> str:
     """Return the container runtime log file path for an app."""
-    return os.path.join(config.temporary_data_dir, "app_temp_data", app_name, "container.log")
+    return os.path.join(app_log_dir(app_name, config.temporary_data_dir), "container.log")
 
 
 def _remote_default_branch(repo_path: str, log: Callable[[str], None]) -> tuple[str | None, str | None]:
@@ -1018,8 +1019,7 @@ def git_pull(
         msg = _redact(msg)
         logger.info("{}: {}", app_name, msg)
         if log_file:
-            with open(log_file, "a") as f:
-                f.write(msg + "\n")
+            append_text_log(log_file, msg + "\n")
 
     # ``ref`` is the branch/tag/commit pinned via the ``url@ref`` suffix of the
     # stored repo_url. When set, we fetch and hard-checkout it so that editing

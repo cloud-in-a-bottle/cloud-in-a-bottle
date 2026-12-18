@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import itertools
+import stat
 import subprocess
 from collections.abc import Iterator
 from contextlib import closing
@@ -160,6 +161,8 @@ async def test_update_without_review_is_applied(cfg: Config, tmp_path: Path, sid
     assert app.head() == app.v2
     assert side_effects["reloads"] == [app.app_id]
     assert _status(app) == "running"
+    log_dir = Path(cfg.temporary_data_dir) / "app_logs" / "plain"
+    assert stat.S_IMODE(log_dir.stat().st_mode) == 0o700
 
 
 @pytest.mark.asyncio

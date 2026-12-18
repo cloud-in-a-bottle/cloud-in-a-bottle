@@ -22,7 +22,7 @@ The journal is capped at 500 MB (`SystemMaxUse` in `/etc/systemd/journald.conf.d
 
 ## App logs
 
-Each app has two log files, both under `<data dir>/temporary_data/app_temp_data/<app>/`:
+Each app has two router-owned log files under `<data dir>/temporary_data/app_logs/<app>/`, outside the app's mounted directories:
 
 - `docker.log`: build output from `podman build`, plus container start and stop events.
 - `container.log`: the container's own stdout and stderr.

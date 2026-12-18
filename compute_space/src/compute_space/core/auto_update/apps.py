@@ -23,6 +23,7 @@ from compute_space.core.auto_update.app_config import AppAutoUpdateLastRun
 from compute_space.core.auto_update.app_config import AppUpdateOutcome
 from compute_space.core.auto_update.app_config import AppUpdateResult
 from compute_space.core.auto_update.app_config import record_app_last_run
+from compute_space.core.containers import append_text_log
 from compute_space.core.containers import archive_old_log
 from compute_space.core.containers import log_timestamp
 from compute_space.core.containers import stop_app_process
@@ -117,12 +118,10 @@ async def auto_update_app(app_id: str, config: Config) -> AppUpdateResult:
 
     log_file = app_log_path(name, config)
     try:
-        os.makedirs(os.path.dirname(log_file), exist_ok=True)
         ts = log_timestamp(log_file)
         archive_old_log(log_file, ts=ts)
         archive_old_log(app_container_log_path(name, config), ts=ts)
-        with open(log_file, "a") as lf:
-            lf.write(f"automatic update {version}\n")
+        append_text_log(log_file, f"automatic update {version}\n")
     except OSError as e:
         await reset_hard(Path(repo_path), pre_sha)
         return result(AppUpdateOutcome.FAILED, f"could not write update log: {e}")
