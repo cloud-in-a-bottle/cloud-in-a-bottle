@@ -18,6 +18,8 @@ The split between permanent and archive matters more than it looks. Permanent da
 
 An app can also request `access_all_app_data`, which mounts every app's directories read-write. This is for file browsers, backup tools and the like.
 
+**Only grant this permission to apps you fully trust.** These apps can read, change, or delete other apps' data, including credentials and private files. Don't rely on container isolation to protect host files from these apps.
+
 ## The archive tier
 
 The archive is always a JuiceFS volume, so an app that asks for it installs anywhere. Only the object storage underneath differs:
@@ -44,7 +46,7 @@ Everything sits under the instance's data directory (`data_root_dir` in `config.
 | `temporary_data/app_checkouts/<app>/` | Host-only source checkouts used for builds and updates |
 | `app_archive/` | The JuiceFS mount |
 
-The configured [bundled backup app](../operation/backups.md) copies `persistent_data/app_data/` and `temporary_data/app_temp_data/`, excluding its own permanent-data directory. It does not copy `persistent_data/openhost/`, `temporary_data/app_logs/`, `temporary_data/app_checkouts/`, or the raw local archive objects: app data mounts do not expose those directories, including with `access_all_app_data`. Reaching instance state means SSH or the terminal in the dashboard.
+The configured [bundled backup app](../operation/backups.md) copies `persistent_data/app_data/` and `temporary_data/app_temp_data/`, excluding its own permanent-data directory. It does not copy `persistent_data/openhost/`, `temporary_data/app_logs/`, `temporary_data/app_checkouts/`, or the raw local archive objects. Those directories aren't mounted into apps. To access instance state, use SSH or the terminal in the dashboard.
 
 ## Storage guard
 

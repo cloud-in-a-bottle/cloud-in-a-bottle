@@ -99,9 +99,11 @@ function renderManifest(m, url, storage) {
   const wantsAllAppData = m.access_all_app_data;
   const hasFs = m.app_data || m.app_temp_data || wantsAllAppData || m.app_archive || m.sqlite_dbs.length;
   if (hasFs) {
-    section('Filesystem Permissions', 'var(--bg-status-warning)');
+    section('Filesystem Permissions', wantsAllAppData ? 'var(--bg-status-negative)' : 'var(--bg-status-warning)');
     if (wantsAllAppData) {
-      row('Full app data access', 'Read/write to ALL apps\u2019 permanent, temporary, and archive data when available');
+      row('<strong>WARNING</strong>',
+        '<strong>This app can read, change, or delete all apps’ data, including credentials and private files. ' +
+        'It may also be able to access other files on the host. Only install it if you trust it completely.</strong>');
     } else {
       if (m.app_data || m.sqlite_dbs.length)
         row('Permanent data', "Read/write to app's own permanent data directory");
