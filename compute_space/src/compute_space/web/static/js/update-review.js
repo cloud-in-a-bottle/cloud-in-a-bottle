@@ -40,6 +40,11 @@ function renderSettings(changes) {
       rows += '<tr><td>' + esc(c.label) + '</td>'
         + '<td><code>' + esc(c.old) + '</code></td>'
         + '<td><code>' + esc(c.new) + '</code></td></tr>';
+      if (c.label === 'Access all app data' && c.new === 'yes') {
+        rows += '<tr style="background:var(--bg-status-negative);"><td><strong>WARNING</strong></td>' +
+          '<td colspan="2"><strong>This update lets the app read, change, or delete all apps’ data, including credentials ' +
+          'and private files. It may also be able to access other files on the host. Only approve it if you trust the app completely.</strong></td></tr>';
+      }
     });
   });
   document.getElementById('settings-table').innerHTML = rows;
@@ -100,7 +105,6 @@ function cancelReview() {
 (function() {
   var review = loadReview();
   if (!review) return;
-  document.getElementById('all-app-data-warning').hidden = !review.access_all_app_data;
   renderSettings(review.settings_changed || []);
   renderPermissions(review.permissions_required || []);
   show('review-body');

@@ -206,7 +206,6 @@ class UpdateReviewRequiredResponse:
 
     ok: bool
     review_required: bool
-    access_all_app_data: bool
     settings_changed: list[dict[str, object]]
     permissions_required: list[dict[str, object]]
     error: str
@@ -673,7 +672,6 @@ def _gate_update_review(
     return UpdateReviewRequiredResponse(
         ok=False,
         review_required=True,
-        access_all_app_data=review.manifest.access_all_app_data,
         settings_changed=[attr.asdict(c) for c in review.settings_changed],
         permissions_required=[
             {

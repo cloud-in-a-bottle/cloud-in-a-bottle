@@ -119,7 +119,6 @@ function appAction(url, data, opts) {
         if (clear) clear();
         try {
           sessionStorage.setItem('openhost.updateReview.' + config.appId, JSON.stringify({
-            access_all_app_data: res.data.access_all_app_data,
             settings_changed: res.data.settings_changed || [],
             permissions_required: res.data.permissions_required || [],
           }));
