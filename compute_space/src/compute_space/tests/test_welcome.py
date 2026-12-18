@@ -97,10 +97,11 @@ def _panel_state(body: str) -> str | None:
 def _steps(body: str) -> list[tuple[str, str]]:
     """Each tour card's target (``|``-separated, most preferred first; empty for a centered card) and title."""
     return [
-        (html.unescape(target), html.unescape(title))
+        (html.unescape(target), html.unescape(_text(title)))
         for target, title in re.findall(
-            r'<section class="tour__step" data-target="([^"]*)"[^>]*>\s*<h2 class="tour__title" id="tour-title-\d+">([^<]*)',
+            r'<section class="tour__step" data-target="([^"]*)"[^>]*>\s*<h2 class="tour__title" id="tour-title-\d+">(.*?)</h2>',
             body,
+            re.DOTALL,
         )
     ]
 
@@ -131,22 +132,29 @@ def test_tour_walks_from_welcome_to_the_seed_app_and_back_to_its_row(cfg: Config
     assert _panel_state(body) == "installing"
     assert _steps(body) == [
         ("", "Welcome to your Cloud in a Bottle!"),
-        (".app-row[data-app-name='mealie']", "Here's your Mealie app."),
+        (".app-row[data-app-name='mealie']", "Here's Mealie"),
         (".app-row[data-app-name='catalog']|#new-app-btn", "Discover more"),
         ("#new-app-btn", "Deploy your own apps"),
         (".app-group[data-group='default']|.tabs", "Batteries included"),
-        (".app-row[data-app-name='mealie']", "Over to you"),
+        (
+            ".app-row[data-app-name='mealie']",
+            '<span data-when="running">Mealie is ready to go</span> <span data-when="installing">Mealie is almost'
+            ' ready</span> <span data-when="stopped">Mealie is stopped</span>',
+        ),
     ]
     text = _text(body)
     assert (
         "This is your own private server at <code>alice-zone.example.com</code>.<br> <strong>Bookmark</strong> "
         "this page to come back to it."
     ) in text
-    assert re.search(r'data-tour="bookmark"\s+data-bottle="/static/img/favicon.svg', body)
-    assert (
-        'Apps you add live under <strong>Added by you</strong>. <span data-when="installing">Mealie is installing '
-        "right now; its dot will turn green when it's ready to open.</span>"
-    ) in text
+    # Bookmarking is step 1's only action; it moves the tour on.
+    assert re.search(
+        r'data-tour="skip">Skip tour</button>\s*<button class="btn btn--primary" type="button" '
+        r'data-tour="bookmark"\s+data-bottle="/static/img/favicon.svg',
+        body,
+    )
+    assert "Take the tour" not in body
+    assert 'Apps you add live here. <span data-when="installing">Mealie is installing right now.</span>' in text
     assert "Mealie is ready to open" not in text
     assert '<span class="tour__progress">1 of 6</span>' in body
     assert re.search(r'data-app-id="previewmeali"\s+data-state="installing"', body)
@@ -157,21 +165,25 @@ def test_tour_walks_from_welcome_to_the_seed_app_and_back_to_its_row(cfg: Config
         in body
     )
     assert re.search(r'data-tour="dismiss" data-when="installing stopped">Done<', body)
+    # It has no body copy: a pointer in the cutout taps the row instead.
+    last = body[body.index("data-finish") : body.index("data-failed")]
+    assert "<p>" not in last
+    assert '<svg class="tour__pointer"' in body and '<span class="tour__tap"></span>' in body
 
 
 def test_tour_follows_the_installed_app(cfg: Config) -> None:
     body = _preview(cfg, "ready")
     assert _panel_state(body) == "running"
     assert re.search(r'data-app-id="previewmeali"\s+data-state="running"', body)
-    assert "Click your Mealie row to finish the tour." in body
     assert 'data-tour="open"' not in body
 
 
-def test_failed_install_opens_on_a_failure_card_with_a_retry_and_a_way_out(cfg: Config) -> None:
+def test_failed_install_opens_on_a_failure_card_with_its_details_and_a_way_out(cfg: Config) -> None:
     body = _preview(cfg, "failed")
     assert _panel_state(body) == "failed"
     assert "Mealie couldn't be installed" in body
-    assert re.search(r'data-tour="retry"\s+href="/app_detail/mealie">Retry install</a>', body)
+    assert '<a class="btn btn--primary" href="/app_detail/mealie">See more details</a>' in body
+    assert "Retry install" not in body
     assert 'data-failed data-target=".app-row[data-app-name=&#39;mealie&#39;]"' in body
     failed = body[body.index("data-failed") :]
     assert '<button class="tour__skip" type="button" data-tour="skip">Skip tour</button>' in failed
@@ -207,11 +219,12 @@ def test_catalog_card_previews_apps_and_default_apps_card_has_its_copy(cfg: Conf
     assert chips == ["photos", "notes", "passwords"]
     text = _text(body)
     assert "<p>Add more apps from the Catalog in one click. Try a few:</p>" in text
-    assert re.search(r'<p><strong><svg class="plus-icon".*?</svg>New</strong> deploys any Git repo', text)
-    assert (
-        "<p>Your instance comes with a few default apps to make your life easier, like backups and secret "
-        "handling. We handle updates and maintenance for you.</p>"
-    ) in text
+    assert re.search(
+        r'<p><strong><svg class="plus-icon".*?</svg>New</strong> deploys from a Git repo, including apps you build '
+        r"yourself.</p>",
+        text,
+    )
+    assert "<p>Your instance comes with a few utilities, and we handle updates and maintenance for you.</p>" in text
     assert re.search(r'id="new-app-btn" aria-label="\+ New"><svg class="plus-icon"[^>]*aria-hidden="true"', body)
 
 

@@ -354,6 +354,75 @@ h2.section-title {
   }
 }
 
+/* The pointer on that row, past the app's name. It rides in the cutout, so it
+   follows the row, and the cutout takes its clicks. Each press lands as the
+   ring sets out (same timing), with a small tap spreading from its tip. */
+.tour__pointer,
+.tour__tap {
+  display: none;
+  position: absolute;
+  top: 50%;
+  left: min(50%, 10rem);
+}
+
+.tour--finish .tour__pointer,
+.tour--finish .tour__tap {
+  display: block;
+}
+
+.tour__pointer {
+  margin: -2px 0 0 -2px;
+  transform-origin: 2px 2px;
+  filter: drop-shadow(1px 2px 0 rgb(18 18 18 / 0.25));
+}
+
+.tour__tap {
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  border-radius: 50%;
+  background: var(--fg-status-info);
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tour--finish .tour__pointer {
+    animation: tour-press 1.6s cubic-bezier(0.23, 1, 0.32, 1) 300ms infinite;
+  }
+
+  .tour--finish .tour__tap {
+    animation: tour-tap 1.6s cubic-bezier(0.23, 1, 0.32, 1) 300ms infinite;
+  }
+}
+
+@keyframes tour-press {
+  0% {
+    scale: 0.85;
+  }
+
+  25%,
+  80% {
+    scale: 1;
+  }
+
+  100% {
+    scale: 0.85;
+  }
+}
+
+@keyframes tour-tap {
+  from {
+    scale: 0.2;
+    opacity: 0.45;
+  }
+
+  50%,
+  to {
+    scale: 1;
+    opacity: 0;
+  }
+}
+
 .tour__card {
   position: fixed;
   top: 0;

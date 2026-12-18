@@ -40,10 +40,10 @@ def test_preview_states_render_and_leave_the_instance_alone(cfg: Config) -> None
             assert ("mealie" in body) == (state != "none")
             assert 'data-app-name="notes"' not in body  # mock app list, not the instance's
         deploying = client.get("/dashboard?preview=deploying").text
-        assert [t for _, t in _steps(deploying)][1] == "Here's your Mealie app."
+        assert [t for _, t in _steps(deploying)][1] == "Here's Mealie"
         assert "Installing Mealie…" in deploying and 'data-group="default"' in deploying
         failed = client.get("/dashboard?preview=failed").text
-        assert re.search(r'data-tour="retry"\s+href="/app_detail/mealie">Retry install</a>', failed)
+        assert 'href="/app_detail/mealie">See more details</a>' in failed
         assert len(_steps(client.get("/dashboard?preview=none").text)) == 4
         dismissed = client.get("/dashboard?preview=dismissed").text
         assert 'id="welcome"' not in dismissed and 'data-app-name="mealie"' in dismissed

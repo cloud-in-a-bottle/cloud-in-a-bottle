@@ -1,5 +1,5 @@
 // Demo preview of the onboarding states (/dashboard?preview=<state>). Switches states by URL, fakes the
-// hosted-spaces steps, setup submit, the welcome tour's dismiss, open and retry, and deploy progress in the
+// hosted-spaces steps, setup submit, the welcome tour's dismiss, and deploy progress in the
 // browser, and never sends a write.
 (function () {
   var STATES = ['signup', 'configure', 'provisioning', 'setup', 'deploying', 'ready', 'failed', 'none', 'dismissed'];
@@ -104,15 +104,13 @@
     }, true);
   }
 
-  // The tour: dismissing it (welcome.js, its POST swallowed above) shows the dismissed dashboard. "Retry
-  // install" goes back to installing in place.
+  // The tour: dismissing it (welcome.js, its POST swallowed above) shows the dismissed dashboard.
   document.addEventListener('welcome:dismissed', function () {
     setTimeout(function () { location.href = url('dismissed'); }, 180);
   });
   document.addEventListener('click', function (e) {
     var a = e.target.closest('a[href]');
     if (!a || a.hasAttribute('data-next')) return;
-    if (a.getAttribute('data-tour') === 'retry') setSeedState('deploying');
     // Links to other pages or apps would leave the preview; keep the preview's own links working.
     var href = a.getAttribute('href');
     if (a.target === '_blank' || (href.charAt(0) === '/' && href.indexOf('/dashboard?preview=') !== 0)) {
