@@ -1,6 +1,7 @@
 import os
 import re
 import sqlite3
+import subprocess
 from contextlib import closing
 from pathlib import Path
 
@@ -9,6 +10,54 @@ from openhost_system_agent.migrations.helpers import stop_app_containers
 
 _DEFAULT_DATA_DIR = "/home/host/.openhost/local_compute_space/persistent_data/openhost"
 _APP_NAME = re.compile(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?")
+
+
+# The repo-local config of a checkout is written by Git and the router only: the standard
+# "core" defaults, "remote.<name>.*", "branch.*", and "submodule.active". Anything else was
+# written while the checkout sat in app-writable storage and can make Git run a command, so
+# the config is rebuilt from just those entries as the checkout moves to host-only storage.
+# Keeping known settings rather than removing known-bad ones means a setting added to Git
+# later is dropped too.
+_KEPT_CONFIG_PREFIXES = ("core.", "remote.", "branch.", "submodule.")
+# Within those, the keys that hold a command. Everything else in these families is data.
+_COMMAND_CONFIG_KEYS = frozenset(
+    {"core.fsmonitor", "core.gitproxy", "core.sshcommand", "core.pager", "core.editor", "core.askpass"}
+)
+_COMMAND_CONFIG_SUFFIXES = (".smudge", ".clean", ".process", ".uploadpack", ".receivepack", ".vcs")
+
+
+def _is_kept(key: str, value: str) -> bool:
+    lowered = key.lower()
+    if not lowered.startswith(_KEPT_CONFIG_PREFIXES):
+        return False
+    if lowered in _COMMAND_CONFIG_KEYS or lowered.endswith(_COMMAND_CONFIG_SUFFIXES):
+        return False
+    # A value starting with "!" is a shell command wherever Git accepts one.
+    return not value.startswith("!")
+
+
+def _reset_local_config(checkout: Path) -> None:
+    """Rewrite a checkout's repo-local config, keeping only the settings Git and the router write."""
+    listing = subprocess.run(
+        ["git", "-C", str(checkout), "config", "--local", "--list"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    if listing.returncode != 0:
+        # A directory that is not a repository has no config to reset.
+        if "inside a git repository" in listing.stderr or "not a git repository" in listing.stderr.lower():
+            return
+        raise RuntimeError(f"Could not read the Git config of {checkout}: {listing.stderr.strip()}")
+    for entry in listing.stdout.splitlines():
+        key, _, value = entry.partition("=")
+        if not _is_kept(key, value):
+            subprocess.run(
+                ["git", "-C", str(checkout), "config", "--local", "--unset-all", key],
+                check=True,
+                capture_output=True,
+                timeout=30,
+            )
 
 
 def _move_checkout(source: Path, destination: Path) -> None:
@@ -22,8 +71,9 @@ def _move_checkout(source: Path, destination: Path) -> None:
         source.rename(destination)
     elif destination.exists() and not destination.is_dir():
         raise RuntimeError(f"Checkout destination is not a directory: {destination}")
-    # Sync on retries too, when rename completed before a previous interruption.
+    # Also on retries, when rename completed before a previous interruption.
     if destination.exists():
+        _reset_local_config(destination)
         for directory in (source.parent, destination.parent):
             try:
                 fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
