@@ -4,7 +4,6 @@ import sqlite3
 from collections.abc import Iterator
 from contextlib import closing
 from pathlib import Path
-from typing import Any
 from unittest.mock import MagicMock
 from unittest.mock import patch
 
@@ -12,6 +11,7 @@ import pytest
 from litestar import Litestar
 from litestar.testing import TestClient
 
+from compute_space.config import Config
 from compute_space.core.app_id import new_app_id
 from compute_space.db.connection import init_db
 from compute_space.tests._litestar_helpers import auth_cookie
@@ -21,20 +21,20 @@ from compute_space.web.routes.api.apps import api_apps_routes
 
 
 @pytest.fixture
-def cfg(tmp_path: Path) -> Any:
+def cfg(tmp_path: Path) -> Config:
     cfg = _make_test_config(tmp_path)
     init_db(cfg.db_path)
     return cfg
 
 
 @pytest.fixture
-def client(cfg: Any) -> Iterator[TestClient[Litestar]]:
+def client(cfg: Config) -> Iterator[TestClient[Litestar]]:
     with TestClient(app=make_test_app(api_apps_routes)) as c:
         yield c
 
 
 @pytest.fixture
-def cookies(cfg: Any) -> dict[str, str]:
+def cookies(cfg: Config) -> dict[str, str]:
     return auth_cookie(cfg)
 
 
@@ -56,7 +56,7 @@ def _status(db_path: str, app_id: str) -> str:
 
 
 def test_wipe_returns_202_marks_building_and_starts_worker(
-    cfg: Any, client: TestClient[Litestar], cookies: dict[str, str]
+    cfg: Config, client: TestClient[Litestar], cookies: dict[str, str]
 ) -> None:
     app_id = _seed_app(cfg.db_path)
 
@@ -72,7 +72,7 @@ def test_wipe_returns_202_marks_building_and_starts_worker(
 
 @pytest.mark.parametrize("status", ["building", "starting", "removing"])
 def test_wipe_refuses_while_the_app_is_busy(
-    cfg: Any, client: TestClient[Litestar], cookies: dict[str, str], status: str
+    cfg: Config, client: TestClient[Litestar], cookies: dict[str, str], status: str
 ) -> None:
     app_id = _seed_app(cfg.db_path, status=status)
 
@@ -89,7 +89,7 @@ def test_wipe_refuses_while_the_app_is_busy(
 
 
 def test_wipe_refuses_an_archive_app_while_the_archive_mount_is_down(
-    cfg: Any, client: TestClient[Litestar], cookies: dict[str, str]
+    cfg: Config, client: TestClient[Litestar], cookies: dict[str, str]
 ) -> None:
     app_id = _seed_app(cfg.db_path, manifest_raw="[data]\napp_archive = true\n")
 
@@ -116,7 +116,7 @@ def test_wipe_404_when_app_missing(client: TestClient[Litestar], cookies: dict[s
 
 
 def test_wipe_marks_error_if_the_worker_cannot_start(
-    cfg: Any, client: TestClient[Litestar], cookies: dict[str, str]
+    cfg: Config, client: TestClient[Litestar], cookies: dict[str, str]
 ) -> None:
     app_id = _seed_app(cfg.db_path)
     failing_thread = MagicMock()

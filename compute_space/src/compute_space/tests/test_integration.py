@@ -838,6 +838,28 @@ class TestContainerE2E:
             status_info = {}
         pytest.fail(f"App did not come back after reload. Status: {status_info}")
 
+    # -- wipe data & restart --
+
+    def test_wipe_data_restart(self, admin_session, config):
+        """Wipe data & restart deletes the app's permanent and temporary data and brings the app back up."""
+        base_url = _zone_url(config)
+        app_id = app_id_for(admin_session, base_url, "test-app")
+        data_marker = os.path.join(config.persistent_data_dir, "app_data", "test-app", "wipe_test.txt")
+        temp_marker = os.path.join(config.temporary_data_dir, "app_temp_data", "test-app", "wipe_test.txt")
+        for marker in (data_marker, temp_marker):
+            os.makedirs(os.path.dirname(marker), exist_ok=True)
+            with open(marker, "w") as f:
+                f.write("wipe-me")
+
+        r = admin_session.post(f"{base_url}/wipe_data_restart/{app_id}")
+        assert r.status_code == 202
+        wait_app_running(admin_session, base_url, "test-app", timeout=120)
+
+        assert not os.path.exists(data_marker), "Permanent data should be wiped"
+        assert not os.path.exists(temp_marker), "Temporary data should be wiped"
+        r = admin_session.get(f"{_app_url(config, 'test-app')}/health", timeout=5)
+        assert r.status_code == 200
+
     # -- remove with keep_data, then redeploy and verify data survived --
 
     def test_create_data_file(self, config):
