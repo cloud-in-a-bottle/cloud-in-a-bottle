@@ -209,3 +209,14 @@ def deprovision_data(
     rmtree_with_sudo_fallback(os.path.join(data_dir, "app_data", app_name))
     rmtree_with_sudo_fallback(os.path.join(archive_dir, app_name))
     deprovision_temp_data(app_name, temp_data_dir)
+
+
+def wipe_app_data(app_name: str, data_dir: str, temp_data_dir: str, archive_dir: str) -> None:
+    """Delete an app's permanent, temporary and archive data, so it next starts as if newly installed.
+
+    Unlike deprovision_data this keeps the host-only source checkout (to rebuild from) and the router's logs for the
+    app, and raises on the first directory it can't remove instead of logging and carrying on.
+    """
+    rmtree_with_sudo_fallback(app_data_dir(data_dir, app_name), raise_on_failure=True)
+    rmtree_with_sudo_fallback(app_temp_data_dir(temp_data_dir, app_name), raise_on_failure=True)
+    rmtree_with_sudo_fallback(os.path.join(archive_dir, app_name), raise_on_failure=True)

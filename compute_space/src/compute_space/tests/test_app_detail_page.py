@@ -149,6 +149,24 @@ def test_app_detail_shows_private_default(cfg: Config) -> None:
     assert "None. All paths require Cloud in a Bottle login." in response.text
 
 
+def test_app_detail_offers_wipe_data_and_restart_behind_a_confirm(cfg: Config) -> None:
+    set_active_config(cfg)
+    with sqlite3.connect(cfg.db_path) as conn:
+        conn.execute(
+            """INSERT INTO apps (app_id, name, version, repo_path, local_port, status)
+               VALUES ('wipe-app-id', 'wipe-app', '1.0.0', '/tmp/wipe-app', 19125, 'running')"""
+        )
+
+    with TestClient(app=_build_app(cfg)) as client:
+        client.cookies.update(auth_cookie(cfg))
+        response = client.get("/app_detail/wipe-app")
+
+    assert response.status_code == 200
+    assert "Wipe Data &amp; Restart" in response.text
+    confirm_at = response.text.index("Wipe all data for wipe-app and restart it?")
+    assert response.text.index("/wipe_data_restart/wipe-app-id") > confirm_at
+
+
 @pytest.mark.parametrize(("ref", "shown"), [("", True), ("@main", False)])
 def test_app_detail_shows_the_tracked_default_branch(cfg: Config, tmp_path: Path, ref: str, shown: bool) -> None:
     """A refless app tracks its repo's default branch; the page names the branch it's on."""
