@@ -23,12 +23,14 @@ from litestar import get
 from litestar import post
 from litestar import websocket
 from litestar.di import NamedDependency
+from litestar.exceptions import HTTPException
 from litestar.exceptions import InternalServerException
 from litestar.exceptions import NotAuthorizedException
 from litestar.exceptions import NotFoundException
 from litestar.exceptions import ServiceUnavailableException
 from litestar.exceptions import ValidationException
 from litestar.exceptions import WebSocketDisconnect
+from litestar.exceptions.responses import create_exception_response
 from litestar.params import FromPath
 from litestar.params import FromQuery
 from litestar.params import Parameter
@@ -37,12 +39,17 @@ from litestar.response import Redirect
 from compute_space.config import Config
 from compute_space.core import archive_backend
 from compute_space.core.app_checkouts import app_checkout_dir
+from compute_space.core.app_errors import AppConflictError
+from compute_space.core.app_errors import AppError
+from compute_space.core.app_errors import AppUnavailableError
 from compute_space.core.app_id import is_valid_app_id
 from compute_space.core.app_update import UpdateNotApplied
 from compute_space.core.app_update import check_out_update_release
 from compute_space.core.app_update import prepare_update_image
 from compute_space.core.app_update_review import pending_update_review
+from compute_space.core.app_wipe import start_wipe_data_restart
 from compute_space.core.apps import RESERVED_PATHS
+from compute_space.core.apps import App
 from compute_space.core.apps import PreparedImage
 from compute_space.core.apps import app_container_log_path
 from compute_space.core.apps import app_log_path
@@ -1041,6 +1048,28 @@ async def remove_app(
     return Response(content=OkResponse(ok=True), status_code=202, media_type=MediaType.JSON)
 
 
+@post(
+    "/wipe_data_restart/{app_id:str}",
+    status_code=202,
+    guards=[require_owner_auth],
+    # The 409 and 503 come from start_wipe_data_restart's AppErrors via _app_error_response; raises= only accepts
+    # HTTP exceptions, so they're listed by the HTTP errors they become.
+    raises=[ValidationException, NotFoundException, ConflictException, ServiceUnavailableException],
+)
+async def wipe_data_restart(
+    app_id: FromPath[str],
+    db: NamedDependency[sqlite3.Connection],
+    config: NamedDependency[Config],
+) -> Response[OkResponse]:
+    """Delete the app's permanent, temporary and archive data, then rebuild and start it from its checkout.
+
+    Returns 202 once the row is claimed as 'building'; the work runs in a thread (see start_wipe_data_restart).
+    """
+    app_row = _resolve_app(app_id, db)
+    start_wipe_data_restart(App.from_row(app_row), db, config)
+    return Response(content=OkResponse(ok=True), status_code=202, media_type=MediaType.JSON)
+
+
 def _rename_app_storage_dirs(config: Config, old_name: str, new_name: str, archive_dir: str) -> str | None:
     """Discard unowned checkout conflicts, then rename app storage with rollback of moved directories.
 
@@ -1290,8 +1319,21 @@ async def set_app_remote(
     )
 
 
+# Core app operations raise AppError subclasses instead of web exceptions; this turns each into the HTTP error a route
+# would have raised, so routes can call core functions without translating errors one by one.
+_APP_ERROR_HTTP: dict[type[AppError], type[HTTPException]] = {
+    AppConflictError: ConflictException,
+    AppUnavailableError: ServiceUnavailableException,
+}
+
+
+def _app_error_response(request: Request[Any, Any, Any], exc: AppError) -> Response[Any]:
+    return create_exception_response(request=request, exc=_APP_ERROR_HTTP[type(exc)](detail=str(exc)))
+
+
 api_apps_routes = Router(
     path="/",
+    exception_handlers={AppError: _app_error_response},
     route_handlers=[
         clone_and_get_app_info,
         check_port,
@@ -1305,6 +1347,7 @@ api_apps_routes = Router(
         reload_app,
         reload_app_after_oauth,
         remove_app,
+        wipe_data_restart,
         rename_app,
         set_app_remote,
     ],
