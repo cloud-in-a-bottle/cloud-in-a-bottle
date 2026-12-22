@@ -53,9 +53,11 @@ async def settings_page(config: NamedDependency[Config], db: NamedDependency[sql
         services=list_all_service_providers(db),
         archive_backend=archive_backend_status(config, db, archive_backend.read_state(db), meta_dumps=None),
     )
+    apps = db.execute("SELECT app_id, name FROM apps WHERE guest_paths != '[]' ORDER BY name").fetchall()
     return Template(
         template_name="settings.html",
         context={
+            "apps": apps,
             "styles": list(Style),
             "app_list_layouts": list(AppListLayout),
             "owner_username": read_owner_username(db),

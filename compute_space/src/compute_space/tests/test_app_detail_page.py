@@ -169,3 +169,39 @@ def test_app_detail_shows_the_tracked_default_branch(cfg: Config, tmp_path: Path
 
     assert response.status_code == 200
     assert ("tracks the default branch (<code>main</code>)" in response.text) is shown
+
+
+def test_app_detail_lists_guests_to_assign(cfg: Config) -> None:
+    set_active_config(cfg)
+    cookie = auth_cookie(cfg)
+    with sqlite3.connect(cfg.db_path) as conn:
+        conn.execute(
+            """INSERT INTO apps (app_id, name, version, repo_path, local_port, status, guest_paths)
+               VALUES ('shared-id', 'shared', '1.0.0', '/tmp/shared', 19125, 'running', '["/view"]')"""
+        )
+        conn.execute("INSERT INTO users (user_id, username, password_hash, role) VALUES (10, 'alice', 'x', 'guest')")
+        conn.execute("INSERT INTO users (user_id, username, password_hash, role) VALUES (11, 'bob', 'x', 'guest')")
+        conn.execute("INSERT INTO guest_apps (user_id, app_id) VALUES (10, 'shared-id')")
+
+    with TestClient(app=_build_app(cfg)) as client:
+        client.cookies.update(cookie)
+        text = client.get("/app_detail/shared").text
+
+    assert '<th scope="row">Guest paths</th>' in text and "<code>/view</code>" in text
+    assert '"appGuestsUrl": "/api/apps/shared-id/guests"' in text
+    assert 'value="10" checked>' in text
+    assert 'value="11">' in text
+
+
+def test_app_detail_without_guest_paths_has_no_guests_section(cfg: Config) -> None:
+    set_active_config(cfg)
+    with sqlite3.connect(cfg.db_path) as conn:
+        conn.execute(
+            """INSERT INTO apps (app_id, name, version, repo_path, local_port, status)
+               VALUES ('owner-only-id', 'owner-only', '1.0.0', '/tmp/o', 19125, 'running')"""
+        )
+    with TestClient(app=_build_app(cfg)) as client:
+        client.cookies.update(auth_cookie(cfg))
+        text = client.get("/app_detail/owner-only").text
+    assert "None. This app can't be shared with guests." in text
+    assert 'name="app-guest"' not in text
