@@ -153,6 +153,12 @@ def _add_cors_response_headers(response: ASGIResponse, request: Request[Any, Any
             response.headers.add(k, v)
 
 
+def _add_api_only_response_headers(response: ASGIResponse) -> None:
+    """Service responses are data for the calling app: a browser must not treat one as a router page."""
+    response.headers.add("Content-Security-Policy", "sandbox")
+    response.headers.add("X-Content-Type-Options", "nosniff")
+
+
 @route(_CALL_PATH, http_method=[HttpMethod.OPTIONS], raises=[PermissionDeniedException])
 async def service_call_cors(
     request: Request[Any, Any, Any],
@@ -258,6 +264,7 @@ async def service_call(
         response = _inject_grant_url_if_global(response, resolved.service_url, consumer_app_id, db, request)
 
     _add_cors_response_headers(response, request)
+    _add_api_only_response_headers(response)
     return response
 
 
