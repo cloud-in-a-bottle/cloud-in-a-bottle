@@ -1,3 +1,4 @@
+import sqlite3
 from typing import Any
 from typing import AnyStr
 
@@ -5,17 +6,32 @@ from litestar import Router
 from litestar import WebSocket
 from litestar import get
 from litestar import websocket
+from litestar.di import NamedDependency
 from litestar.response import Template
+from litestar.serialization import decode_json
+from litestar.serialization import encode_json
 
+from compute_space.config import Config
+from compute_space.core.storage import latest_usage_snapshot
 from compute_space.core.terminal import handle_terminal_ws
 from compute_space.web.auth.auth import require_owner_auth
 from compute_space.web.auth.auth import verify_owner_ws
+from compute_space.web.routes.api.system import listening_ports_response
 
 
-@get("/system/", guards=[require_owner_auth])
-async def system_page() -> Template:
+# sync_to_thread: listing the ports runs `ss`.
+@get("/system/", guards=[require_owner_auth], sync_to_thread=True)
+def system_page(config: NamedDependency[Config], db: NamedDependency[sqlite3.Connection]) -> Template:
     """Serve the System Info page (security audit, storage, logs)."""
-    return Template(template_name="system.html")
+    # Sent with the page, so these sections are filled in at first paint. Storage comes along once the background
+    # loop has measured it; before that, measuring takes seconds, so the page script fetches it.
+    return Template(
+        template_name="system.html",
+        context={
+            "listening_ports": decode_json(encode_json(listening_ports_response(db))),
+            "storage_status": decode_json(encode_json(latest_usage_snapshot(config))),
+        },
+    )
 
 
 @get("/diagnostics/", guards=[require_owner_auth])

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 import subprocess
 from pathlib import Path
 
@@ -437,6 +438,120 @@ def test_run_container_has_hardening_flags(tmp_path, monkeypatch: pytest.MonkeyP
     assert "--add-host=host.containers.internal:host-gateway" in argv
 
 
+def test_run_container_logs_are_outside_app_mount(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    manifest = _basic_manifest(app_temp_data=True)
+    argv = _run_and_capture(monkeypatch, manifest=manifest, tmp_path=tmp_path)
+    log_path = str(tmp_path / "temp" / "app_logs" / manifest.name / "container.log")
+    assert f"--log-opt=path={log_path}" in argv
+    volume_args = [arg for prev, arg in zip(argv, argv[1:], strict=False) if prev == "-v"]
+    assert all("app_logs" not in arg for arg in volume_args)
+
+
+def test_build_log_ignores_attacker_symlink_in_app_temp_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    app_temp = tmp_path / "app_temp_data" / "old"
+    app_temp.mkdir(parents=True)
+    canary = tmp_path / "canary"
+    canary.write_text("untouched")
+    (app_temp / "docker.log").symlink_to(canary)
+    app_temp.rename(app_temp.with_name("new"))
+
+    class FakePopen:
+        returncode = 0
+        stdout = ["RUN output from untrusted Dockerfile\n"]
+
+        def __init__(self, *_args, **_kwargs) -> None:  # type: ignore[no-untyped-def]
+            pass
+
+        def __enter__(self):  # type: ignore[no-untyped-def]
+            return self
+
+        def __exit__(self, *_args) -> None:  # type: ignore[no-untyped-def]
+            pass
+
+        def wait(self, timeout: int) -> int:
+            return 0
+
+    monkeypatch.setattr(containers.subprocess, "Popen", FakePopen)
+    build_image("new", str(tmp_path), "Dockerfile", temp_data_dir=str(tmp_path))
+    assert canary.read_text() == "untouched"
+    assert "RUN output" in (tmp_path / "app_logs" / "new" / "docker.log").read_text()
+
+
+def test_build_log_rejects_symlink_in_router_log_directory(tmp_path: Path) -> None:
+    log_dir = tmp_path / "app_logs" / "app"
+    log_dir.mkdir(parents=True)
+    canary = tmp_path / "canary"
+    canary.write_text("untouched")
+    (log_dir / "docker.log").symlink_to(canary)
+    with pytest.raises(OSError):
+        containers._append_log("app", str(tmp_path), "malicious\n")
+    assert canary.read_text() == "untouched"
+    assert get_docker_logs("app", str(tmp_path)) == ""
+    with pytest.raises(OSError):
+        containers.archive_old_log(str(log_dir / "docker.log"))
+
+
+def test_build_log_rejects_fifo_without_hanging(tmp_path: Path) -> None:
+    log_dir = tmp_path / "app_logs" / "app"
+    log_dir.mkdir(parents=True)
+    os.mkfifo(log_dir / "docker.log")
+    with pytest.raises(OSError):
+        containers._append_log("app", str(tmp_path), "malicious\n")
+
+
+def test_router_log_directories_are_private(tmp_path: Path) -> None:
+    containers._append_log("app", str(tmp_path), "build output\n")
+    for directory in (tmp_path / "app_logs", tmp_path / "app_logs" / "app"):
+        assert stat.S_IMODE(directory.stat().st_mode) == 0o700
+
+
+def test_build_log_rejects_symlink_parent(tmp_path: Path) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (tmp_path / "app_logs").symlink_to(outside, target_is_directory=True)
+    with pytest.raises(OSError):
+        containers._append_log("app", str(tmp_path), "malicious\n")
+    assert not (outside / "app").exists()
+
+
+def test_build_log_write_stays_in_open_directory_when_path_is_swapped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    log_dir = tmp_path / "app_logs" / "app"
+    log_dir.mkdir(parents=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    canary = outside / "docker.log"
+    canary.write_text("unchanged")
+    real_open = os.open
+
+    def swap_before_file_open(path, flags, *args, **kwargs):  # type: ignore[no-untyped-def]
+        if path == "docker.log" and kwargs.get("dir_fd") is not None:
+            monkeypatch.setattr(os, "open", real_open)
+            log_dir.rename(log_dir.with_name("moved"))
+            log_dir.symlink_to(outside, target_is_directory=True)
+        return real_open(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(os, "open", swap_before_file_open)
+    containers._append_log("app", str(tmp_path), "router output\n")
+
+    assert canary.read_text() == "unchanged"
+    assert (tmp_path / "app_logs" / "moved" / "docker.log").read_text() == "router output\n"
+
+
+def test_run_container_refuses_symlinked_container_log(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    canary = tmp_path / "canary"
+    canary.write_text("untouched")
+    manifest = _basic_manifest()
+
+    log_dir = tmp_path / "temp" / "app_logs" / manifest.name
+    log_dir.mkdir(parents=True)
+    (log_dir / "container.log").symlink_to(canary)
+    with pytest.raises(OSError):
+        _run_and_capture(monkeypatch, manifest=manifest, tmp_path=tmp_path)
+    assert canary.read_text() == "untouched"
+
+
 def test_run_container_points_dns_at_gateway_for_pasta_apps(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
     # Pasta apps resolve via the container-facing CoreDNS view on the gateway so
     # `<app>.<zone>` hairpins to Caddy instead of looping in the container netns.
@@ -859,7 +974,7 @@ def test_is_container_running_returns_false_for_non_running_state(
 
 def _make_build_log(tmp_path, app_name: str, contents: str) -> str:
     """Write a build log file at the canonical path for an app and return it."""
-    log_dir = os.path.join(str(tmp_path), "app_temp_data", app_name)
+    log_dir = os.path.join(str(tmp_path), "app_logs", app_name)
     os.makedirs(log_dir, exist_ok=True)
     log_file = os.path.join(log_dir, "docker.log")
     with open(log_file, "w") as f:

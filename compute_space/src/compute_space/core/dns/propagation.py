@@ -14,7 +14,7 @@ _DIG_TIMEOUT_SECONDS = 10.0
 
 
 async def wait_for_records(
-    fqdn: str, record_type: RecordType, expected_values: Sequence[str], timeout: float, interval: float = 5
+    fqdn: str, record_type: RecordType, expected_values: Sequence[str], timeout: float, interval: float = 1
 ) -> bool:
     """Poll an external resolver until every expected value is visible at ``fqdn``.
 

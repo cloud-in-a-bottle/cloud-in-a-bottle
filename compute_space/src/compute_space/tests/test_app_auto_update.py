@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import itertools
+import stat
 import subprocess
 from collections.abc import Iterator
 from contextlib import closing
@@ -160,6 +161,8 @@ async def test_update_without_review_is_applied(cfg: Config, tmp_path: Path, sid
     assert app.head() == app.v2
     assert side_effects["reloads"] == [app.app_id]
     assert _status(app) == "running"
+    log_dir = Path(cfg.temporary_data_dir) / "app_logs" / "plain"
+    assert stat.S_IMODE(log_dir.stat().st_mode) == 0o700
 
 
 @pytest.mark.asyncio
@@ -341,9 +344,9 @@ async def test_run_updates_every_app_and_records_outcomes(
 # ─────────────── settings ───────────────
 
 
-def test_app_auto_update_defaults_off(cfg: Config) -> None:
+def test_app_auto_update_defaults_on(cfg: Config) -> None:
     with closing(get_db()) as db:
-        assert read_app_auto_update_enabled(db) is False
+        assert read_app_auto_update_enabled(db) is True
 
 
 def test_app_auto_update_setting_roundtrip(cfg: Config) -> None:
@@ -484,7 +487,8 @@ def test_settings_api_toggles_and_reports_last_run(cfg: Config) -> None:
         )
     with TestClient(app=make_test_app(api_settings_routes)) as client:
         client.cookies.update(auth_cookie(cfg))
-        assert client.get("/api/settings/app-auto-update").json()["enabled"] is False
+        assert client.get("/api/settings/app-auto-update").json()["enabled"] is True
+        assert client.post("/api/settings/app-auto-update", json={"enabled": False}).json()["enabled"] is False
         body = client.post("/api/settings/app-auto-update", json={"enabled": True}).json()
     assert body["enabled"] is True
     assert body["last_run_results"] == [{"app_name": "perms", "outcome": "needs_approval", "detail": "approve x"}]

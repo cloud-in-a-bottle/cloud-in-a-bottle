@@ -44,6 +44,16 @@
     state: link
     force: yes
 
+# This playbook has just brought the host to the latest system state, so a new host's log starts at the latest version
+# and the deploy's migration step has nothing to apply. An existing log is left alone.
+- name: Start the system migration log
+  become: yes
+  become_user: root
+  command: /usr/local/bin/openhost_system_agent update start-migration-log
+  register: _migration_log_start
+  # Only parse stdout on success, so a failure shows the command's own error rather than a template error.
+  changed_when: _migration_log_start.rc == 0 and (_migration_log_start.stdout | from_json).created
+
 # The reclaim script the unit's ExecStartPre invokes (see tasks/reclaim_pixi.yml,
 # imported earlier) is installed there — up front, before the host-user git/pixi
 # steps — so it is already in place by the time this unit references it.

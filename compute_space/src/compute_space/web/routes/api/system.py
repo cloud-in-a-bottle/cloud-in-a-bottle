@@ -143,8 +143,7 @@ class VersionInfo:
 # ─── API Tokens ────────────────────────────────────────────────────────────
 
 
-@get("/api/tokens", guards=[require_owner_auth])
-async def api_tokens_list(db: NamedDependency[sqlite3.Connection]) -> list[ApiToken]:
+def list_api_tokens(db: sqlite3.Connection) -> list[ApiToken]:
     rows = db.execute("SELECT id, name, expires_at, created_at FROM api_tokens ORDER BY created_at DESC").fetchall()
     now = datetime.now(UTC)
     tokens: list[ApiToken] = []
@@ -161,6 +160,11 @@ async def api_tokens_list(db: NamedDependency[sqlite3.Connection]) -> list[ApiTo
             )
         )
     return tokens
+
+
+@get("/api/tokens", guards=[require_owner_auth])
+async def api_tokens_list(db: NamedDependency[sqlite3.Connection]) -> list[ApiToken]:
+    return list_api_tokens(db)
 
 
 @post("/api/tokens", status_code=200, guards=[require_owner_auth], raises=[ValidationException])
@@ -250,14 +254,18 @@ def health() -> Response[HealthRestarting] | HealthOk:
     return HealthOk(status="ok")
 
 
-@get("/api/listening-ports", guards=[require_owner_auth], sync_to_thread=False)
-def listening_ports(db: NamedDependency[sqlite3.Connection]) -> ListeningPortsResponse:
-    """Return TCP ports listening on external-facing or wildcard interfaces, with classification.
+def listening_ports_response(db: sqlite3.Connection) -> ListeningPortsResponse:
+    """TCP ports listening on external-facing or wildcard interfaces, with classification.
 
     Loopback-only listeners are excluded — they are not reachable from outside the VM.
     """
     all_ports = list_listening_ports(db=db)
     return ListeningPortsResponse(ports=external_ports(all_ports), enumeration_failed=not all_ports)
+
+
+@get("/api/listening-ports", guards=[require_owner_auth], sync_to_thread=False)
+def listening_ports(db: NamedDependency[sqlite3.Connection]) -> ListeningPortsResponse:
+    return listening_ports_response(db)
 
 
 # sync_to_thread: a refresh (or the first request after boot) walks app data

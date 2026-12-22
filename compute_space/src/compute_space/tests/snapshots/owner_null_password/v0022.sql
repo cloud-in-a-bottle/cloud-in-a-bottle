@@ -99,7 +99,7 @@ CREATE TABLE schema_version (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     version INTEGER NOT NULL
 );
-INSERT INTO "schema_version" VALUES(1,21);
+INSERT INTO "schema_version" VALUES(1,22);
 CREATE TABLE "service_defaults" (
                 service_url TEXT PRIMARY KEY,
                 app_id TEXT NOT NULL,
@@ -123,8 +123,7 @@ CREATE TABLE settings (
     value TEXT
 );
 INSERT INTO "settings" VALUES('auto_update_enabled','0');
-INSERT INTO "settings" VALUES('auto_update_time','14:30');
-INSERT INTO "settings" VALUES('auto_update_timezone','UTC');
+INSERT INTO "settings" VALUES('app_auto_update_enabled','0');
 CREATE TABLE users (
     user_id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT NOT NULL UNIQUE,

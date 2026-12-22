@@ -10,6 +10,8 @@ import cappa
 
 from openhost_system_agent.detach import reset_openhost_start_limit
 from openhost_system_agent.migrations.runner import apply_system_migrations
+from openhost_system_agent.migrations.runner import start_migration_log
+from openhost_system_agent.reboot import reboot_pending
 from openhost_system_agent.status import get_migration_status
 from openhost_system_agent.swap import get_swap_status
 from openhost_system_agent.swap import resize_swapfile
@@ -83,6 +85,16 @@ class UpdateCmd:
         except Exception as e:
             _error(str(e))
 
+    @cappa.command(
+        name="start-migration-log",
+        help="Start the system migration log on a newly provisioned host (does nothing if it already exists).",
+    )
+    def start_log(self) -> None:
+        try:
+            _output(start_migration_log())
+        except Exception as e:
+            _error(str(e))
+
     @cappa.command(name="set-remote", help="Set the git remote URL.")
     def set_remote(
         self,
@@ -111,11 +123,11 @@ class UpdateCmd:
             _error(str(e))
 
 
-@cappa.command(name="status", help="Check system migration status.")
+@cappa.command(name="status", help="Check system migration status, and whether a reboot is pending.")
 @attrs.define
 class StatusCmd:
     def __call__(self) -> None:
-        _output(get_migration_status())
+        _output(attr.evolve(get_migration_status(), reboot_pending=reboot_pending()))
 
 
 @cappa.command(name="swap", help="Manage the host swap file.")

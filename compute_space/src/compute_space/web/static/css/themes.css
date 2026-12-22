@@ -38,6 +38,10 @@
   --fg-inverted: #0f1a26;
   --fg-inverted-secondary: rgb(15 26 38 / 0.65);
 
+  --bg-console: #0b1219;
+  --fg-console: #e6eef6;
+  --fg-console-secondary: rgb(230 238 246 / 0.65);
+
   --fg-status-negative: #ff9e97;
   --fg-status-positive: #a8dc8e;
   --fg-status-warning: #e9c37a;

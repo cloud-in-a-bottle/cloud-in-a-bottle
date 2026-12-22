@@ -56,5 +56,5 @@ if (filterInput) filterInput.addEventListener('input', applyFilter);
 
 if (config.apiAppsUrl) {
   refreshApps();
-  setInterval(refreshApps, 3000);
+  activity.repeatWhenActive(refreshApps, 3000);
 }

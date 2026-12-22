@@ -329,7 +329,9 @@ def verify_app_auth(connection: AnyConnection) -> str:
         accessor = authenticate(connection, db=db)
         origin = get_connection_origin(connection)
 
-        if isinstance(accessor, AuthenticatedOwner):
+        # app js calls the router with fetch, XHR or a websocket, never by loading a page or frame.
+        is_navigation = connection.headers.get("Sec-Fetch-Mode") == "navigate"
+        if isinstance(accessor, AuthenticatedOwner) and not is_navigation:
             if origin is not None and (app := get_app_from_hostname(origin, db)) is not None:
                 # requests from app js come from the user's browser with the user's auth.
                 # Origin will always be set by the browser on these cross-origin requests.

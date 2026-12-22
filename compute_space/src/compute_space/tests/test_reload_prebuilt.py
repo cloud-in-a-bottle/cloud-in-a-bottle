@@ -206,8 +206,9 @@ def test_rejected_or_unavailable_image_is_built_before_stopping_the_running_vers
     assert _prepared_image(m["thread"]) == PreparedImage(
         tag="openhost-rel-app:latest", source=ImageSource.FALLBACK_BUILT
     )
-    log = (Path(cfg.temporary_data_dir) / "app_temp_data" / "rel-app" / "docker.log").read_text()
+    log = (Path(cfg.temporary_data_dir) / "app_logs" / "rel-app" / "docker.log").read_text()
     assert "falling back to building it locally" in log
+    assert (Path(cfg.temporary_data_dir) / "app_logs" / "rel-app").stat().st_mode & 0o777 == 0o700
 
 
 def test_failed_fallback_build_leaves_the_running_version_untouched(
@@ -301,7 +302,7 @@ def test_a_failed_rollback_is_logged_for_operators(cfg: Any, client: TestClient[
     assert resp.json() == {"ok": True}
     logger.warning.assert_called_once()
     assert "disk full" in str(logger.warning.call_args)
-    log = (Path(cfg.temporary_data_dir) / "app_temp_data" / "rel-app" / "docker.log").read_text()
+    log = (Path(cfg.temporary_data_dir) / "app_logs" / "rel-app" / "docker.log").read_text()
     assert "failed to roll back refused update" in log
 
 

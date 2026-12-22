@@ -32,6 +32,12 @@ _GIT_ENV = {
 }
 
 
+@pytest.fixture(autouse=True)
+def _no_reboot_needed(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Never let a test read this machine's own reboot flag and reboot it.
+    monkeypatch.setattr(aac, "reboot_if_safe", lambda: False)
+
+
 def _git(cwd: Path, *args: str) -> str:
     return subprocess.run(
         ["git", *args], cwd=cwd, env=_GIT_ENV, check=True, capture_output=True, text=True
@@ -366,30 +372,40 @@ def progress_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
-def test_main_records_restarting_not_done(progress_dir: Path) -> None:
-    # The pre-start record must be the NON-terminal "restarting": the terminal
-    # "done" is appended by the freshly booted compute_space, so the /updating
-    # page can't finish against the old instance right before it dies.
+def _finish_walk(monkeypatch: pytest.MonkeyPatch, rebooted: bool) -> list[str]:
+    """Run a walk that is already on its destination, returning how it ended."""
+    ended: list[str] = []
+
+    def _reboot() -> bool:
+        ended.append("reboot")
+        return rebooted
+
     def _ok(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
         return subprocess.CompletedProcess(args=[], returncode=0)
 
+    monkeypatch.setattr(aac, "reboot_if_safe", _reboot)
     with (
         patch.object(aac, "_ensure_repo_trusted"),
         patch.object(aac, "apply_system_migrations"),
         patch.object(aac, "reclaim_host_ownership"),
-        patch.object(aac, "start_openhost") as mock_start,
+        patch.object(aac, "start_openhost", side_effect=lambda: ended.append("start")),
         patch("openhost_system_agent.apply_after_checkout.subprocess.run", side_effect=_ok),
         patch.object(aac, "_next_step", return_value=None),
     ):
         aac.main()
+    return ended
+
+
+def test_main_records_restarting_not_done(progress_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The pre-start record must be the NON-terminal "restarting": the terminal
+    # "done" is appended by the freshly booted compute_space, so the /updating
+    # page can't finish against the old instance right before it dies.
+    assert _finish_walk(monkeypatch, rebooted=False) == ["reboot", "start"]
 
     entries = updater_progress.read_entries()
     assert entries, "expected progress entries"
     assert entries[-1]["phase"] == updater_progress.Phase.RESTARTING
     assert updater_progress.is_terminal(entries) is False
-    # The record must land BEFORE the start, so the page shows it while the
-    # instance is still coming up rather than after it is already back.
-    assert mock_start.called
 
 
 def test_main_records_failed_on_unhandled_error(progress_dir: Path) -> None:
@@ -406,3 +422,10 @@ def test_main_records_failed_on_unhandled_error(progress_dir: Path) -> None:
     entries = updater_progress.read_entries()
     assert entries[-1]["phase"] == updater_progress.Phase.FAILED
     assert "migration blew up" in str(entries[-1]["message"])
+
+
+def test_walk_reboots_instead_of_restarting_when_updates_need_it(
+    progress_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Once the reboot is queued, nothing may start openhost ahead of it.
+    assert _finish_walk(monkeypatch, rebooted=True) == ["reboot"]

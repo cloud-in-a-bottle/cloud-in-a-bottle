@@ -14,6 +14,7 @@ from compute_space.core.containers import is_container_running
 from compute_space.core.default_apps import deploy_default_apps
 from compute_space.core.domains import PRIMARY_DOMAIN_RESTART_MARKER
 from compute_space.core.logging import logger
+from compute_space.db.connection import open_db
 
 # UTC timestamp captured at module import.  check_app_status uses this to
 # distinguish rows inserted by this process (whose build threads are still
@@ -180,7 +181,8 @@ def _restart_apps_sequential(apps: list[tuple[str, bool]], config: Config) -> No
 
 def retry_pending_default_apps(config: Config) -> None:
     """Retry failed default-app installs on each boot."""
-    db = sqlite3.connect(config.db_path)
+    # A configured connection: installing reads the database by column name (primary_domain, for one).
+    db = open_db(config.db_path)
     try:
         try:
             deploy_default_apps(config, db)

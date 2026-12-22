@@ -83,7 +83,7 @@ GET|POST|WS|... <router>/api/services/v2/call/<shortname>/<rest>
 
 This endpoint is app-specific - the router identifies the calling app, loads its manifest, finds the `[[services.v2.consumes]]` entry matching `<shortname>`, resolves the correct provider of the requested service, and proxies to `provider_app.BOTTLE_ROUTER_URL/<provider_endpoint>/<rest>`. How you reach the router, and how it identifies your app, depends on where the call is made from.
 
-Service calls should be API-only - the user's browser should never be redirected to a service endpoint, with the exception of permission grant pages.
+Service calls are API-only. Permission grant pages are ordinary app pages, so the user's browser can be sent to those.
 
 If permission is needed to access the service, a 403 is returned - see the Permissions section below.
 

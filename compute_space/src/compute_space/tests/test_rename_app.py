@@ -155,6 +155,26 @@ def test_rename_skips_missing_tier_without_error(cfg_factory: Any) -> None:
     assert not (_archive_parent(cfg) / "new-name").exists()
 
 
+def test_rename_preserves_router_logs_but_never_uses_old_app_writable_log(cfg_factory: Any) -> None:
+    cfg = cfg_factory(20220)
+    app_id = _seed_app_row(cfg.db_path, "old-name")
+    _make_per_app_dirs(cfg, "old-name", ["app_data", "app_temp_data"])
+    canary = Path(cfg.temporary_data_dir) / "canary"
+    canary.write_text("untouched")
+    old_temp = Path(cfg.temporary_data_dir) / "app_temp_data" / "old-name"
+    (old_temp / "docker.log").symlink_to(canary)
+    old_logs = Path(cfg.temporary_data_dir) / "app_logs" / "old-name"
+    old_logs.mkdir(parents=True)
+    (old_logs / "docker.log").write_text("router build log\n")
+
+    status, payload = _post_rename(cfg, app_id, "new-name")
+    assert status == 200, payload
+    assert canary.read_text() == "untouched"
+    new_logs = Path(cfg.temporary_data_dir) / "app_logs" / "new-name"
+    assert (new_logs / "docker.log").read_text() == "router build log\n"
+    assert (Path(cfg.temporary_data_dir) / "app_temp_data" / "new-name" / "docker.log").is_symlink()
+
+
 def test_rename_rollback_on_archive_failure(cfg_factory: Any) -> None:
     """If the archive-tier rename fails partway through (e.g. JuiceFS mount transiently unhealthy), the previously-renamed app_data and app_temp_data dirs must be rolled back so on-disk state matches the unchanged DB rows."""
     cfg = cfg_factory(20202)

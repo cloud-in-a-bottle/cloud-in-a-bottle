@@ -1,4 +1,5 @@
-"""ansible/templates/config.toml.j2 renders a config the router loads, including the seed_apps a provisioner passes."""
+"""ansible/templates/config.toml.j2 renders a config the router loads, including the seed_apps and default_apps a
+provisioner passes."""
 
 from __future__ import annotations
 
@@ -63,3 +64,18 @@ def test_seed_apps_reach_the_router_config(tmp_path: Path, value: object) -> Non
 
 def test_an_empty_seed_list_renders_nothing() -> None:
     assert "seed_apps" not in _render(seed_apps="[]")
+
+
+def test_without_default_apps_the_built_in_list_stays(tmp_path: Path) -> None:
+    text = _render()
+    assert "default_apps" not in text
+    assert _load(tmp_path, text).default_apps == DefaultConfig().default_apps
+
+
+@pytest.mark.parametrize("value", [json.dumps(SEED), SEED])
+def test_default_apps_replace_the_built_in_list(tmp_path: Path, value: object) -> None:
+    assert _load(tmp_path, _render(default_apps=value)).default_apps == SEED
+
+
+def test_an_empty_default_list_deploys_nothing(tmp_path: Path) -> None:
+    assert _load(tmp_path, _render(default_apps="[]")).default_apps == []

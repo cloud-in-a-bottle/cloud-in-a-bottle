@@ -15,7 +15,9 @@ from openhost_system_agent.migrations.migration_log import current_host_version
 from openhost_system_agent.migrations.migration_log import read_log
 from openhost_system_agent.migrations.registry import latest_registry_version
 from openhost_system_agent.migrations.registry import validate_registry
+from openhost_system_agent.migrations.runner import StartMigrationLogResponse
 from openhost_system_agent.migrations.runner import apply_system_migrations
+from openhost_system_agent.migrations.runner import start_migration_log
 
 
 class MigrationV2(SystemMigration):
@@ -245,3 +247,27 @@ class TestApplySystemMigrations:
         entries = read_log(str(path))
         assert entries[-1].version == 2
         assert entries[-1].success is True
+
+
+class TestStartMigrationLog:
+    @pytest.fixture
+    def log(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        path = tmp_path / "migrations.jsonl"
+        monkeypatch.setattr(runner, "MIGRATIONS_PATH", str(path))
+        monkeypatch.setattr(runner, "REGISTRY", [MigrationV2(), MigrationV3()])
+        return path
+
+    def test_new_host_starts_at_latest(self, log: Path) -> None:
+        assert start_migration_log() == StartMigrationLogResponse(version=3, created=True)
+        assert current_host_version(read_log(str(log))) == 3
+
+    def test_existing_log_is_left_alone(self, log: Path) -> None:
+        _write_jsonl(log, [{"version": 1, "success": True}, {"version": 2, "success": True}])
+        before = log.read_text()
+        assert start_migration_log() == StartMigrationLogResponse(version=2, created=False)
+        assert log.read_text() == before
+
+    def test_new_host_then_migrate_applies_nothing(self, log: Path) -> None:
+        start_migration_log()
+        with patch("os.geteuid", return_value=0):
+            assert apply_system_migrations(migrations_path=str(log), registry=[MigrationV2(), MigrationV3()]) == []

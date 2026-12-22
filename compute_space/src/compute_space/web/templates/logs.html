@@ -36,7 +36,7 @@
   }
 
   fetchLogs();
-  setInterval(fetchLogs, 3000);
+  activity.repeatWhenActive(fetchLogs, 3000);
 })();
 </script>
 {% endblock %}

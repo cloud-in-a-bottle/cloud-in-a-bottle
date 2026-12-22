@@ -5,12 +5,14 @@ import secrets as secrets_mod
 import shutil
 import stat
 import subprocess
+from pathlib import Path
 
 from compute_space.core.app_checkouts import app_checkout_dir
 from compute_space.core.containers import ROUTER_GATEWAY_HOST
 from compute_space.core.containers import ROUTER_LOOPBACK_HOST
 from compute_space.core.containers import app_data_dir
 from compute_space.core.containers import app_temp_data_dir
+from compute_space.core.containers import log_dir_fd
 from compute_space.core.logging import logger
 from compute_space.core.manifest import AppManifest
 
@@ -185,10 +187,15 @@ def make_data_dirs_and_env_vars(
 
 
 def deprovision_temp_data(app_name: str, temp_data_dir: str) -> None:
-    """Remove the app's checkout and temp dir (build artefacts, logs,
-    OPENHOST_APP_TEMP_DIR contents).  Persistent data is not touched.
-    """
+    """Remove the app's checkout, router logs and temp dir. Persistent data is not touched."""
     rmtree_with_sudo_fallback(os.path.join(temp_data_dir, "app_temp_data", app_name))
+    try:
+        with log_dir_fd(Path(temp_data_dir) / "app_logs") as parent:
+            shutil.rmtree(app_name, dir_fd=parent)
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        logger.warning("Could not remove logs for {}: {}", app_name, exc)
     rmtree_with_sudo_fallback(app_checkout_dir(temp_data_dir, app_name))
 
 

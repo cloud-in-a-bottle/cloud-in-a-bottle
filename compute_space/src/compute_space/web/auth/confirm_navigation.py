@@ -13,7 +13,15 @@ link.href = window.location.href;
 link.addEventListener("click", event => {
     if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
         event.preventDefault();
-        window.location.reload();
+        // Load this URL again, sending this page as the Referer. reload() won't do it (Firefox resends the
+        // original, empty Referer), nor will going to the same URL (the URL may contain a #fragment, which
+        // would just result in a scroll instead of a reload). So give this page a different URL first, then go
+        // to the real one.
+        const target = window.location.href;
+        const placeholder = new URL(target);
+        placeholder.search += "&continue";
+        history.replaceState(null, "", placeholder);
+        window.location.assign(target);
     }
 });
 """
@@ -32,8 +40,8 @@ def confirm_navigation_response() -> Response[str]:
     clicking its button, and that click submits from the framed page's own origin, so it passes the cookie check.
 
     This page can't be clickjacked itself: `frame-ancestors 'none'` and `X-Frame-Options: DENY` stop browsers
-    rendering it in a frame at all. In a real tab, the link reloads the URL with a same-origin Referer, which passes.
-    A hash-allowed script preserves fragments and reloads only on a click, rather than taking a same-document jump.
+    rendering it in a frame at all. In a real tab, the link re-requests the URL with a same-origin Referer, which passes.
+    A hash-allowed script preserves fragments and navigates only on a click.
 
     The alternative is to serve the real page and send those anti-framing headers on owner responses. That stops
     clickjacking, but apps could still silently hit other apps' GET routes with `<img>` or `<script>`, which matters

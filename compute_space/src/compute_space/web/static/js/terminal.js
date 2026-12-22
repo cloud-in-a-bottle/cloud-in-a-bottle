@@ -1,12 +1,17 @@
 var config = JSON.parse(document.getElementById('page-config').textContent);
 
 (function() {
+  var tokens = getComputedStyle(document.documentElement);
+  function token(name) { return tokens.getPropertyValue(name).trim(); }
   var term = new Terminal({
     cursorBlink: true,
     fontSize: 14,
-    fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--font-mono').trim(),
+    fontFamily: token('--font-mono'),
     theme: {
-      background: getComputedStyle(document.documentElement).getPropertyValue('--fg-primary').trim(),
+      background: token('--bg-console'),
+      foreground: token('--fg-console'),
+      cursor: token('--fg-console'),
+      cursorAccent: token('--bg-console'),
       brightBlack: '#8b8b8b',
     },
   });

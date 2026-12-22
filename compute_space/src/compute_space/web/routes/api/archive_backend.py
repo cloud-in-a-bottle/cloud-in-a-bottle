@@ -87,6 +87,20 @@ def _state_to_response(
     )
 
 
+def archive_backend_status(
+    config: Config, db: sqlite3.Connection, state: BackendState, meta_dumps: MetaDumpsSummary | None
+) -> BackendStateResponse:
+    """``state`` as the API reports it, with ``meta_dumps`` (listed from the S3 bucket) passed in."""
+    # The archive tier is always the JuiceFS mountpoint (local file backend or
+    # S3); only the legacy 'disabled' state has no mount.
+    if state.backend in ("s3", "local"):
+        archive_dir = archive_backend.juicefs_mount_dir(config)
+    else:
+        archive_dir = None
+    local_apps = archive_backend.local_archive_apps_with_data(config, db) if state.backend == "local" else []
+    return _state_to_response(state, archive_dir, archive_backend.juicefs_meta_db_path(config), meta_dumps, local_apps)
+
+
 # JuiceFS volume-name regex (cmd/format.go validName); s3_prefix doubles
 # as the volume name and so has to satisfy it.
 _S3_PREFIX_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$")
@@ -147,14 +161,6 @@ async def get_archive_backend(
 ) -> BackendStateResponse:
     """Return current archive-backend state (secret redacted) plus archive_dir, meta_db_path, meta_dumps."""
     state = archive_backend.read_state(db)
-    # The archive tier is always the JuiceFS mountpoint (local file backend or
-    # S3); only the legacy 'disabled' state has no mount.
-    if state.backend in ("s3", "local"):
-        archive_dir = archive_backend.juicefs_mount_dir(config)
-    else:
-        archive_dir = None
-    meta_db_path = archive_backend.juicefs_meta_db_path(config)
-
     meta_dumps: MetaDumpsSummary | None = None
     if state.backend == "s3" and state.s3_bucket and state.s3_access_key_id and state.s3_secret_access_key:
         # Off-loop: list_objects_v2 does DNS + TLS + HTTP.
@@ -173,8 +179,7 @@ async def get_archive_backend(
                 latest_at=summary.latest_at,
                 latest_key=summary.latest_key,
             )
-    local_apps = archive_backend.local_archive_apps_with_data(config, db) if state.backend == "local" else []
-    return _state_to_response(state, archive_dir, meta_db_path, meta_dumps, local_apps)
+    return archive_backend_status(config, db, state, meta_dumps)
 
 
 @post(

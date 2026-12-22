@@ -18,7 +18,7 @@ jobs:
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         id: checkout
       - uses: ./.github/actions/setup-pixi
         if: github.event_name != 'schedule'
@@ -30,13 +30,13 @@ jobs:
       - name: Initialize CodeQL
         id: codeql
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
-        uses: github/codeql-action/init@v4
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           languages: actions,javascript-typescript,python
           queries: security-extended
       - name: Analyze with CodeQL
         if: ${{ !cancelled() && steps.codeql.outcome == 'success' }}
-        uses: github/codeql-action/analyze@v4
+        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
 
   # Unit suite plus the Chromium browser/accessibility tests, both spread over the
   # runner's cores with xdist.  --dist loadfile keeps each file on one worker so
@@ -47,7 +47,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-pixi
         with:
           pixi-version: v0.70.2
@@ -63,6 +63,7 @@ jobs:
         run: >-
           pixi run -e dev pytest -n auto --dist loadfile
           tests/test_accessibility.py
+          tests/test_activity_browser.py
           tests/test_app_definition_export_browser.py
           tests/test_app_definition_load_browser.py
           tests/test_setup_readiness.py
@@ -81,7 +82,7 @@ jobs:
     continue-on-error: true
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-pixi
         with:
           pixi-version: v0.70.2
@@ -102,7 +103,7 @@ jobs:
     # Pinned: Playwright 1.60 can't install browsers on ubuntu-26.04 (now ubuntu-latest).
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-pixi
         with:
           pixi-version: v0.70.2

@@ -3,22 +3,22 @@
 {% block content %}
 {% from "_components/section.html" import section_head %}
 {% from "_components/info_tip.html" import info_tip %}
-{% from "_components/info_table.html" import info_table %}
+{% from "_components/info_table.html" import info_table, info_row %}
 {% from "_components/button.html" import button %}
 {% from "_components/field.html" import field %}
 {% call section_head("Resource Usage") %}{% endcall %}
 <div class="usage-charts">
   <div class="usage-chart">
     <h3>Disk</h3>
-    <div id="storage-usage-chart"><span class="muted">Loading&hellip;</span></div>
+    <div id="storage-usage-chart" class="usage-chart__body"><span class="muted">Loading&hellip;</span></div>
   </div>
   <div class="usage-chart">
     <h3>CPU</h3>
-    <div id="cpu-usage-chart"><span class="muted">Loading&hellip;</span></div>
+    <div id="cpu-usage-chart" class="usage-chart__body"><span class="muted">Loading&hellip;</span></div>
   </div>
   <div class="usage-chart">
     <h3>Memory</h3>
-    <div id="mem-usage-chart"><span class="muted">Loading&hellip;</span></div>
+    <div id="mem-usage-chart" class="usage-chart__body"><span class="muted">Loading&hellip;</span></div>
   </div>
   <div class="usage-chart">
     <h3>Swap
@@ -28,13 +28,22 @@
         RAM.</p>
       {%- endcall %}
     </h3>
-    <div id="swap-usage-chart"><span class="muted">Loading&hellip;</span></div>
+    <div id="swap-usage-chart" class="usage-chart__body"><span class="muted">Loading&hellip;</span></div>
   </div>
 </div>
 
 {% call section_head("Storage") %}{% endcall %}
-{% call info_table(id="storage-table", body_id="storage-body") %}{% endcall %}
-<div id="storage-guard-row"></div>
+{#- The rows renderStorageStatus fills in, with the buttons it puts in them, so the table keeps its height. -#}
+{% set loading %}<span class="muted">Loading&hellip;</span>{% endset %}
+{% call info_table(id="storage-table", body_id="storage-body") %}
+  {{ info_row("Usage measured", loading ~ '<span style="float: right">'|safe ~ button("Refresh", disabled=true) ~ '</span>'|safe) }}
+  {{ info_row("Disk free", loading) }}
+  {{ info_row("Cloud in a Bottle data", loading) }}
+  {{ info_row("Swap file", loading) }}
+  {{ info_row("App Build Cache", loading ~ '<span style="float: right">'|safe ~ button("Clean Cache", variant="danger", disabled=true) ~ '</span>'|safe) }}
+  {{ info_row("Images in use", loading) }}
+  {{ info_row("Storage guard", loading) }}
+{% endcall %}
 
 {% call section_head("Externally Open Ports") %}{% endcall %}
 <div class="table-scroll">
@@ -89,11 +98,12 @@
 
 {% call section_head("Logs") %}{% endcall %}
 <pre class="log-output log-output--tall" id="cs-logs" role="region"
-     aria-label="Cloud in a Bottle logs" tabindex="0"></pre>
+     aria-label="Cloud in a Bottle logs" tabindex="0">Loading…</pre>
 
 <script id="page-config" type="application/json">
 {
-  "listeningPortsUrl": "/api/listening-ports",
+  "listeningPorts": {{ listening_ports | tojson }},
+  "storageStatus": {{ storage_status | tojson }},
   "storageStatusUrl": "/api/storage-status",
   "toggleStorageGuardUrl": "/api/storage-guard",
   "dropBuildCacheUrl": "/api/drop-docker-cache",

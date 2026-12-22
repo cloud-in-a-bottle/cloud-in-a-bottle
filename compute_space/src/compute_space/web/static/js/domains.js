@@ -40,7 +40,6 @@ function renderDomains(domains) {
   if (!domains.length) {
     wrap.hidden = true;
     none.hidden = false;
-    none.textContent = 'No domains.';
     return;
   }
   wrap.hidden = false;
@@ -62,7 +61,7 @@ function renderDomains(domains) {
     ]);
   }));
   // A cert acquisition (DNS-01) runs in the background; poll until it settles.
-  if (anyAcquiring) setTimeout(loadDomains, 4000);
+  if (anyAcquiring) activity.doLaterWhenActive(loadDomains, 4000);
 }
 
 function makePrimaryDomain(name) {
@@ -180,4 +179,4 @@ document.getElementById('domain-name').addEventListener('input', function(e) {
   document.getElementById('add-domain-btn').disabled = e.target.value.trim() === '';
 });
 
-loadDomains();
+renderDomains(JSON.parse(document.getElementById('settings-data').textContent).domains);

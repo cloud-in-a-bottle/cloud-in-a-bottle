@@ -819,6 +819,17 @@ def test_gate_reports_non_functional_change_alongside_the_one_that_gates(cfg: An
     assert gating_by_label == {"Description": False, "Memory (MB)": True}
 
 
+def test_new_all_app_data_access_requires_review_and_warning(cfg: Any, tmp_path: Path) -> None:
+    previous = _BASE.format(version="1.0.0", memory=128)
+    (tmp_path / "openhost.toml").write_text(previous + "\n[data]\naccess_all_app_data = true\n")
+    app_id = _seed_perm_app(cfg, str(tmp_path))
+
+    review = _gate_update_review(app_id, str(tmp_path), approve_new_permissions=False, previous_manifest_raw=previous)
+    assert review is not None
+    assert review.review_required
+    assert [(c["label"], c["new"]) for c in review.settings_changed] == [("Access all app data", "yes")]
+
+
 def test_gate_refuses_settings_change_without_approval(cfg: Any, tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()

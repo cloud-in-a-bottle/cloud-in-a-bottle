@@ -32,7 +32,7 @@
       environment:
         OPENHOST_ROUTER_CONFIG: /home/host/.openhost/local_compute_space/config.toml
       async: 600
-      poll: 5
+      poll: 1
   rescue:
     - name: Read system migration output
       command: tail -n 200 /var/log/openhost-system-migrations.log

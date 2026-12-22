@@ -5,6 +5,7 @@ import os
 import time
 from collections.abc import Sequence
 
+import attr
 from loguru import logger
 
 from openhost_system_agent.migrations.base import SystemMigration
@@ -18,6 +19,12 @@ from openhost_system_agent.migrations.migration_log import read_log
 from openhost_system_agent.migrations.registry import REGISTRY
 from openhost_system_agent.migrations.registry import latest_registry_version
 from openhost_system_agent.migrations.registry import validate_registry
+
+
+@attr.s(auto_attribs=True, frozen=True)
+class StartMigrationLogResponse:
+    version: int
+    created: bool
 
 
 def apply_system_migrations(
@@ -93,3 +100,23 @@ def apply_system_migrations(
         logger.info(f"System is at version {current} (up to date)")
 
     return applied
+
+
+def start_migration_log() -> StartMigrationLogResponse:
+    """Start the migration log of a host that provisioning has just set up. Provisioning leaves a new host in the latest
+    system state, so it starts at the latest version with nothing to apply. Does nothing if the log already exists."""
+    entries = read_log(MIGRATIONS_PATH)
+    if entries:
+        return StartMigrationLogResponse(version=current_host_version(entries), created=False)
+    version = latest_registry_version(REGISTRY)
+    append_entry(
+        MIGRATIONS_PATH,
+        MigrationLogEntry(
+            version=version,
+            timestamp=datetime.datetime.now(datetime.UTC).isoformat(),
+            success=True,
+            error=None,
+        ),
+    )
+    logger.info(f"Started the system migration log at version {version}")
+    return StartMigrationLogResponse(version=version, created=True)

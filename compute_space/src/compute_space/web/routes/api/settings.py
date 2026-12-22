@@ -244,7 +244,7 @@ class AutoUpdateResponse:
     last_run_message: str | None
 
 
-def _auto_update_response(db: sqlite3.Connection) -> AutoUpdateResponse:
+def auto_update_response(db: sqlite3.Connection) -> AutoUpdateResponse:
     config = read_auto_update_config(db)
     last_run = read_last_run(db)
     return AutoUpdateResponse(
@@ -258,7 +258,7 @@ def _auto_update_response(db: sqlite3.Connection) -> AutoUpdateResponse:
 
 @get("/api/settings/auto-update", guards=[require_owner_auth])
 async def get_auto_update(db: NamedDependency[sqlite3.Connection]) -> AutoUpdateResponse:
-    return _auto_update_response(db)
+    return auto_update_response(db)
 
 
 @post("/api/settings/auto-update", status_code=200, guards=[require_owner_auth], raises=[ValidationException])
@@ -279,7 +279,7 @@ async def set_auto_update(data: AutoUpdateRequest, db: NamedDependency[sqlite3.C
     # a pending catch-up of missed app updates.
     if config.time != previous.time or config.timezone != previous.timezone:
         reschedule_app_auto_update(config)
-    return _auto_update_response(db)
+    return auto_update_response(db)
 
 
 @attr.s(auto_attribs=True, frozen=True)
@@ -303,7 +303,7 @@ class AppAutoUpdateResponse:
     last_run_results: list[AppAutoUpdateResultResponse]
 
 
-def _app_auto_update_response(db: sqlite3.Connection) -> AppAutoUpdateResponse:
+def app_auto_update_response(db: sqlite3.Connection) -> AppAutoUpdateResponse:
     last_run = read_app_last_run(db)
     return AppAutoUpdateResponse(
         enabled=read_app_auto_update_enabled(db),
@@ -317,7 +317,7 @@ def _app_auto_update_response(db: sqlite3.Connection) -> AppAutoUpdateResponse:
 
 @get("/api/settings/app-auto-update", guards=[require_owner_auth])
 async def get_app_auto_update(db: NamedDependency[sqlite3.Connection]) -> AppAutoUpdateResponse:
-    return _app_auto_update_response(db)
+    return app_auto_update_response(db)
 
 
 @post("/api/settings/app-auto-update", status_code=200, guards=[require_owner_auth])
@@ -330,7 +330,7 @@ async def set_app_auto_update(
     # then: saving it again shouldn't postpone a pending catch-up of missed app updates.
     if data.enabled and not was_enabled:
         reschedule_app_auto_update(read_auto_update_config(db))
-    return _app_auto_update_response(db)
+    return app_auto_update_response(db)
 
 
 @attr.s(auto_attribs=True, frozen=True)

@@ -8,6 +8,10 @@
 <style>
 body { font: 16px system-ui, sans-serif; max-width: 36rem; margin: 4rem auto; padding: 1rem; }
 a { display: inline-block; padding: .7rem 1rem; border: 1px solid; }
+.why { display: block; margin-top: 2rem; padding: 0; border: none; background: none; color: inherit;
+  font: inherit; font-size: .9rem; text-decoration: underline; cursor: pointer; }
+[popover] { max-width: 32rem; padding: 1.5rem; border: 1px solid; }
+[popover]::backdrop { background: rgb(0 0 0 / .3); }
 </style>
 </head>
 <body>
@@ -15,6 +19,24 @@ a { display: inline-block; padding: .7rem 1rem; border: 1px solid; }
 <p>Your browser didn't say where this link came from, so confirm you meant to open it.</p>
 {# The empty href is a no-script fallback; the browser supplies any fragment in the full URL. #}
 <a id="continue" href="">Continue</a>
+<button class="why" popovertarget="why">Why am I seeing this?</button>
+<div id="why" popover>
+<h2>Why am I seeing this?</h2>
+<p>Your apps all run on subdomains of this site, so when one app makes your browser request a page from another
+app, your login cookie is sent along with it. A malicious app could use that to act as you in another app: for
+example, by loading another app's page in an invisible frame and tricking you into clicking its "delete" or
+"approve" button, or by quietly requesting a URL that changes something.</p>
+<p>To prevent this, we have to tell pages you opened yourself apart from requests an app made in the background.
+Over HTTPS, browsers send Fetch Metadata headers (<code>Sec-Fetch-Site</code>, <code>Sec-Fetch-Dest</code>) that
+tell us exactly that. This site is on plain HTTP, where browsers don't send them.</p>
+<p>The <code>Origin</code> and <code>Referer</code> headers aren't enough on their own, because browsers don't
+set them in every case we'd need. There's no Referer when you type a URL or open a bookmark, and an app can tell
+your browser to leave it out too. So a request without them could be you, or it could be an app.</p>
+<p>So we show you this page instead. An app can't show it inside its own page, so it can't trick you into clicking
+Continue. When you click it, the real page loads with this page as its Referer, which shows the request came from
+you.</p>
+<button popovertarget="why" popovertargetaction="hide">Close</button>
+</div>
 <script>{{ continue_script | safe }}</script>
 </body>
 </html>
