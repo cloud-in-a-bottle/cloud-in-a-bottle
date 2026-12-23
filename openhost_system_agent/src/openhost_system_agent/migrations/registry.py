@@ -23,6 +23,7 @@ from openhost_system_agent.migrations.versions.v0014_selective_ownership_repair 
     Migration0014SelectiveOwnershipRepair,
 )
 from openhost_system_agent.migrations.versions.v0015_host_only_app_checkouts import Migration0015HostOnlyAppCheckouts
+from openhost_system_agent.migrations.versions.v0016_ubuntu_26_04 import Migration0016Ubuntu2604
 
 # Numbered migrations in apply order. Versions MUST start at 2 and be
 # contiguous. v1 is the baseline that earlier ansible setups recorded on every new host.
@@ -41,6 +42,7 @@ REGISTRY: list[SystemMigration] = [
     Migration0013PixiRunAsIs(),
     Migration0014SelectiveOwnershipRepair(),
     Migration0015HostOnlyAppCheckouts(),
+    Migration0016Ubuntu2604(),
 ]
 
 

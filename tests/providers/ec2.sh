@@ -9,7 +9,7 @@
 #   EC2_KEY_NAME       — EC2 key pair name
 #   EC2_REGION         — AWS region (default: us-east-1)
 #   EC2_INSTANCE_TYPE  — instance type (default: t3.large)
-#   EC2_AMI            — Ubuntu 24.04 AMI (default: us-east-1 AMI)
+#   EC2_AMI            : Ubuntu 26.04 AMI (default: us-east-1 AMI)
 #   EC2_SSH_USER       — SSH user (default: ubuntu)
 #   EC2_VOLUME_SIZE    — root volume GB (default: 30)
 #   EC2_SUBNET_ID      — subnet (optional, uses default VPC if unset)
@@ -18,7 +18,7 @@
 : "${EC2_KEY_NAME:?EC2_KEY_NAME is required}"
 EC2_REGION="${EC2_REGION:-us-east-1}"
 EC2_INSTANCE_TYPE="${EC2_INSTANCE_TYPE:-t3.large}"
-EC2_AMI="${EC2_AMI:-ami-04eaa218f1349d88b}"
+EC2_AMI="${EC2_AMI:-ami-0864a011ed449f3f0}"
 EC2_SSH_USER="${EC2_SSH_USER:-ubuntu}"
 EC2_VOLUME_SIZE="${EC2_VOLUME_SIZE:-30}"
 

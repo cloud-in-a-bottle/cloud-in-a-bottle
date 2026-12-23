@@ -74,3 +74,19 @@ If the dashboard is unreachable, the same thing over SSH:
 ```bash
 sudo openhost_system_agent update apply
 ```
+
+### Ubuntu upgrades
+
+Cloud in a Bottle needs a specific Ubuntu release (currently 26.04). An instance on an older one upgrades itself as part of an update: the update installs, the instance comes back, and Ubuntu then upgrades in the background. The dashboard and apps stay up while packages install, and go down briefly for one or two reboots. It takes 15 minutes or more, depending on the machine and its connection. Other updates wait until it is done.
+
+SSH refuses new connections for several minutes partway through. **Don't reboot or power off the machine during the upgrade**; interrupting a package install can leave it unable to boot. Ubuntu can't be downgraded afterwards, so take a [backup](./backups.md) or a snapshot of the machine first if you want a way back.
+
+If the upgrade fails, the dashboard's settings page says why, and the next update tries again. To follow it, or look into a failure:
+
+```bash
+journalctl -u openhost-os-upgrade -f
+less /var/log/openhost-os-upgrade.log   # Ubuntu's upgrader
+ls /var/log/dist-upgrade/
+```
+
+The upgrade turns off apt sources that don't come from Ubuntu. Packages installed from them stay, but get no more updates until you turn their sources back on in `/etc/apt/sources.list.d/`.

@@ -1,0 +1,9 @@
+---
+# Runs first, before anything on the host is changed or stopped.  Needs gathered facts.
+- name: Check the server runs Ubuntu 26.04
+  assert:
+    that: ansible_facts['distribution'] == 'Ubuntu' and ansible_facts['distribution_version'] == '26.04'
+    fail_msg: >-
+      Cloud in a Bottle needs Ubuntu 26.04, but this server runs {{ ansible_facts['distribution'] }}
+      {{ ansible_facts['distribution_version'] }}.  Start a new server from an Ubuntu 26.04 image.  An existing instance
+      upgrades itself when it updates: use its dashboard, or run `sudo openhost_system_agent update apply` on it.

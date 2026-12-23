@@ -22,6 +22,7 @@ from openhost_system_agent.detach import stop_openhost
 from openhost_system_agent.detach import wait_for_apply
 from openhost_system_agent.git_commands import HooklessGit
 from openhost_system_agent.git_commands import HooklessRepo
+from openhost_system_agent.os_upgrade import os_upgrade_is_running
 from openhost_system_agent.protocol import DiffCommit
 from openhost_system_agent.protocol import DiffResult
 from openhost_system_agent.protocol import FetchResult
@@ -343,7 +344,7 @@ def show_diff() -> DiffResult:
 _APPLY_ENTRYPOINT = _PACKAGE_DIR / "apply_after_checkout.py"
 
 
-def start_apply(wait: bool = False) -> None:
+def start_apply(wait: bool = False, finishing_os_upgrade: bool = False) -> None:
     """Entry point for `update apply`: hand the walk to systemd, then return.
 
     ``wait`` blocks until the walk finishes and raises if it failed, so scripts
@@ -357,7 +358,7 @@ def start_apply(wait: bool = False) -> None:
 
     # Check before resetting: an apply already in flight owns the progress log,
     # and blanking it would strand the page watching that update.
-    if apply_is_running():
+    if apply_is_running() or (os_upgrade_is_running() and not finishing_os_upgrade):
         raise ApplyAlreadyRunningError("An update is already in progress.")
 
     # Reset here rather than in the detached copy, which would blank the log under

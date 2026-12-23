@@ -38,9 +38,13 @@ import subprocess
 import sys
 from pathlib import Path
 
+from loguru import logger
+
 from openhost_system_agent.detach import start_openhost
 from openhost_system_agent.git_commands import git_command
 from openhost_system_agent.migrations.runner import apply_system_migrations
+from openhost_system_agent.os_upgrade import UbuntuUpgradeRequiredError
+from openhost_system_agent.os_upgrade import start_os_upgrade
 from openhost_system_agent.reboot import reboot_if_safe
 from openhost_system_agent.reclaim import reclaim_host_ownership
 from openhost_system_agent.release_tags import RC_TAG as _RC_TAG
@@ -201,7 +205,12 @@ def _apply(project: str) -> None:
     # Migrations run before install so a toolchain upgrade (e.g. pixi) takes
     # effect before deps are installed for this checkout.
     progress.record("migrate", "Applying system migrations\u2026")
-    apply_system_migrations()
+    try:
+        apply_system_migrations()
+        ubuntu_upgrade_required = False
+    except UbuntuUpgradeRequiredError as e:
+        logger.info(f"pausing the update walk: {e}")
+        ubuntu_upgrade_required = True
 
     # Install as the unprivileged 'host' user, not root. The Cloud in a Bottle service
     # runs as host via `pixi run`, and pixi tracks its PyPI sync per-user; a
@@ -213,6 +222,13 @@ def _apply(project: str) -> None:
         progress.record(progress.Phase.FAILED, f"Dependency install failed (exit {result.returncode}).")
         print(f"pixi install failed (exit {result.returncode})", file=sys.stderr)
         sys.exit(1)
+
+    # Later refs may need the new Ubuntu, so serve from this one meanwhile. The upgrade resumes the walk when it is done.
+    if ubuntu_upgrade_required:
+        progress.record(progress.Phase.RESTARTING, "Starting. Ubuntu will finish upgrading in the background\u2026")
+        start_openhost()
+        start_os_upgrade()
+        return
 
     nxt = _next_step(project)
     if nxt:

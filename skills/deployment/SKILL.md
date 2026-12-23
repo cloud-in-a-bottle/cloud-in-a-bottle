@@ -9,7 +9,7 @@ How to stand up a new Cloud in a Bottle instance on a server.
 
 ## Requirements
 
-- Fresh Ubuntu 24.04 server (cloud VPS or bare metal) with root SSH access
+- Fresh Ubuntu 26.04 server (cloud VPS or bare metal) with root SSH access
 - A domain with DNS control
 - Ansible installed locally (`uv tool install ansible-core`)
 - ACME account key at `ansible/secrets/certbot_private_key.json`

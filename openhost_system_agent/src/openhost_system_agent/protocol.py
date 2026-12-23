@@ -64,3 +64,6 @@ class MigrationStatus:
     # Installed updates are waiting on a reboot that nothing holds up: the next update walk reboots instead of
     # restarting openhost.
     reboot_pending: bool = False
+    # The host is upgrading its Ubuntu release in the background; updates wait until it is done.
+    os_upgrade_running: bool = False
+    os_upgrade_error: str | None = None

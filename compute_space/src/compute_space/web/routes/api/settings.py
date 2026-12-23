@@ -78,6 +78,7 @@ class UpdateState(StrEnum):
     UPDATE_AVAILABLE = "UPDATE_AVAILABLE"
     UP_TO_DATE = "UP_TO_DATE"
     ERROR = "ERROR"
+    OS_UPGRADING = "OS_UPGRADING"
 
 
 _GIT_STATE_TO_UPDATE_STATE = {
@@ -96,6 +97,11 @@ _GIT_STATE_NOTICE: dict[str, str] = {
         "committed or discarded."
     ),
 }
+
+
+_OS_UPGRADE_RUNNING_NOTICE = (
+    "This instance is upgrading Ubuntu in the background. It will restart on its own, then finish updating."
+)
 
 
 @attr.s(auto_attribs=True, frozen=True)
@@ -172,13 +178,19 @@ async def check_for_updates() -> CheckUpdatesResponse:
     except SystemAgentError as e:
         return CheckUpdatesResponse(state=UpdateState.ERROR, error=str(e))
 
+    if migration_status.os_upgrade_running:
+        return CheckUpdatesResponse(state=UpdateState.OS_UPGRADING, error=_OS_UPGRADE_RUNNING_NOTICE)
+
     if not migration_status.ok and migration_status.reason == "behind":
         # A "behind" host just needs pending system migrations applied, which the
         # Update button does (it runs the same `openhost_system_agent update apply`
         # the CLI status message suggests). Surfacing that CLI-oriented message here
         # would wrongly tell the owner to SSH in, so we treat this like any other
         # available update and let the button handle it.
-        return CheckUpdatesResponse(state=UpdateState.UPDATE_AVAILABLE)
+        notice = None
+        if migration_status.os_upgrade_error is not None:
+            notice = f"The last Ubuntu upgrade failed. Updating tries again. {migration_status.os_upgrade_error}"
+        return CheckUpdatesResponse(state=UpdateState.UPDATE_AVAILABLE, error=notice)
 
     if not migration_status.ok:
         return CheckUpdatesResponse(state=UpdateState.ERROR, error=migration_status.message)
@@ -208,6 +220,9 @@ async def apply_update() -> Response[ApplyUpdateResponse]:
             migration_status = await system_agent_status()
         except SystemAgentError as e:
             raise InternalServerException(detail="Failed to read migration status", extra={"output": str(e)}) from e
+
+        if migration_status.os_upgrade_running:
+            raise ConflictException(detail=_OS_UPGRADE_RUNNING_NOTICE, extra={"code": "update_in_progress"})
 
         if not migration_status.ok and migration_status.reason != "behind":
             raise ConflictException(detail=migration_status.message, extra={"code": "migrations_not_ok"})

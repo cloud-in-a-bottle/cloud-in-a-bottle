@@ -18,6 +18,7 @@ from openhost_system_agent.migrations.registry import validate_registry
 from openhost_system_agent.migrations.runner import StartMigrationLogResponse
 from openhost_system_agent.migrations.runner import apply_system_migrations
 from openhost_system_agent.migrations.runner import start_migration_log
+from openhost_system_agent.os_upgrade import UbuntuUpgradeRequiredError
 
 
 class MigrationV2(SystemMigration):
@@ -255,7 +256,14 @@ class TestStartMigrationLog:
         path = tmp_path / "migrations.jsonl"
         monkeypatch.setattr(runner, "MIGRATIONS_PATH", str(path))
         monkeypatch.setattr(runner, "REGISTRY", [MigrationV2(), MigrationV3()])
+        monkeypatch.setattr(runner, "require_ubuntu_upgraded", lambda: None)
         return path
+
+    def test_new_host_on_an_older_ubuntu_is_refused(self, log: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(runner, "require_ubuntu_upgraded", Mock(side_effect=UbuntuUpgradeRequiredError("24.04")))
+        with pytest.raises(UbuntuUpgradeRequiredError):
+            start_migration_log()
+        assert not log.exists()
 
     def test_new_host_starts_at_latest(self, log: Path) -> None:
         assert start_migration_log() == StartMigrationLogResponse(version=3, created=True)

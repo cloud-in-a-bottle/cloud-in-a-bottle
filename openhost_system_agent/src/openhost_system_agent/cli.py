@@ -11,6 +11,11 @@ import cappa
 from openhost_system_agent.detach import reset_openhost_start_limit
 from openhost_system_agent.migrations.runner import apply_system_migrations
 from openhost_system_agent.migrations.runner import start_migration_log
+from openhost_system_agent.os_upgrade import advance_os_upgrade
+from openhost_system_agent.os_upgrade import finish_os_upgrade
+from openhost_system_agent.os_upgrade import os_upgrade_error
+from openhost_system_agent.os_upgrade import os_upgrade_is_running
+from openhost_system_agent.os_upgrade import wait_for_podman
 from openhost_system_agent.reboot import reboot_pending
 from openhost_system_agent.status import get_migration_status
 from openhost_system_agent.swap import get_swap_status
@@ -127,7 +132,30 @@ class UpdateCmd:
 @attrs.define
 class StatusCmd:
     def __call__(self) -> None:
-        _output(attr.evolve(get_migration_status(), reboot_pending=reboot_pending()))
+        _output(
+            attr.evolve(
+                get_migration_status(),
+                reboot_pending=reboot_pending(),
+                os_upgrade_running=os_upgrade_is_running(),
+                os_upgrade_error=os_upgrade_error(),
+            )
+        )
+
+
+@cappa.command(name="os-upgrade", help="Upgrade the host's Ubuntu release (internal; run by its own unit).")
+@attrs.define
+class OsUpgradeCmd:
+    @cappa.command(name="run", help="Continue the upgrade, across reboots, then resume the update walk.")
+    def run(self) -> None:
+        try:
+            finished = advance_os_upgrade()
+        except Exception as e:
+            finish_os_upgrade(error=str(e))
+            _error(str(e))
+        if finished:
+            finish_os_upgrade()
+            wait_for_podman()
+            start_apply(finishing_os_upgrade=True)
 
 
 @cappa.command(name="swap", help="Manage the host swap file.")
@@ -216,7 +244,7 @@ class UpdaterCmd:
 )
 @attrs.define
 class SystemAgent:
-    subcommand: cappa.Subcommands[UpdateCmd | StatusCmd | SwapCmd | ServiceCmd | UpdaterCmd]
+    subcommand: cappa.Subcommands[UpdateCmd | StatusCmd | OsUpgradeCmd | SwapCmd | ServiceCmd | UpdaterCmd]
 
 
 def main() -> None:

@@ -8,6 +8,7 @@
   hosts: all
   user: host
   tasks:
+    - import_tasks: tasks/require_ubuntu.yml
     - import_tasks: tasks/reclaim_pixi.yml
     - import_tasks: tasks/sync_code.yml
     - name: Install project dependencies

@@ -19,6 +19,8 @@ from openhost_system_agent.migrations.migration_log import read_log
 from openhost_system_agent.migrations.registry import REGISTRY
 from openhost_system_agent.migrations.registry import latest_registry_version
 from openhost_system_agent.migrations.registry import validate_registry
+from openhost_system_agent.os_upgrade import UbuntuUpgradeRequiredError
+from openhost_system_agent.os_upgrade import require_ubuntu_upgraded
 
 
 @attr.s(auto_attribs=True, frozen=True)
@@ -67,6 +69,8 @@ def apply_system_migrations(
         logger.info(f"Applying system migration v{source} → v{migration.version} ({type(migration).__name__})")
         try:
             migration.up()
+        except UbuntuUpgradeRequiredError:
+            raise  # a pause, not a failure to record
         except Exception as e:
             logger.error(f"System migration v{source} → v{migration.version} ({type(migration).__name__}) failed")
             append_entry(
@@ -108,6 +112,8 @@ def start_migration_log() -> StartMigrationLogResponse:
     entries = read_log(MIGRATIONS_PATH)
     if entries:
         return StartMigrationLogResponse(version=current_host_version(entries), created=False)
+    # The latest state includes the required Ubuntu release, which provisioning can't bring about.
+    require_ubuntu_upgraded()
     version = latest_registry_version(REGISTRY)
     append_entry(
         MIGRATIONS_PATH,

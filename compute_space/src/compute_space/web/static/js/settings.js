@@ -53,6 +53,8 @@ async function checkForUpdates() {
     } else if (data.state === 'UPDATE_AVAILABLE') {
       renderUpdateStatus('Updates available.', null, data.error,
         [updateButton('Update & restart', applyUpdate, 'primary'), checkAgain()]);
+    } else if (data.state === 'OS_UPGRADING') {
+      renderUpdateStatus('Upgrading Ubuntu.', null, data.error, [checkAgain()]);
     } else if (data.state === 'ERROR') {
       renderUpdateStatus('Update check failed.', 'error', data.error || 'Unknown error', [checkAgain()]);
     }

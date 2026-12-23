@@ -19,7 +19,7 @@ REBOOT_REQUIRED_PATH = Path("/run/reboot-required")
 _DPKG_LOCKS = (Path("/var/lib/dpkg/lock-frontend"), Path("/var/lib/dpkg/lock"))
 
 
-def _packages_broken() -> bool:
+def packages_broken() -> bool:
     audit = subprocess.run(["dpkg", "--audit"], capture_output=True, text=True, timeout=60)
     return audit.returncode != 0 or bool(audit.stdout.strip())
 
@@ -33,7 +33,7 @@ def reboot_pending() -> bool:
     if not REBOOT_REQUIRED_PATH.exists():
         return False
     try:
-        broken = _packages_broken()
+        broken = packages_broken()
     except (OSError, subprocess.SubprocessError) as e:
         logger.info(f"installed updates need a reboot, but the package state could not be checked: {e}")
         return False

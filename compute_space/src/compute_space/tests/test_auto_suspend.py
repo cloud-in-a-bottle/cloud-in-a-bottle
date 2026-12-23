@@ -81,6 +81,14 @@ def test_rejects_a_wrong_token(client: TestClient[Litestar], cfg: Config) -> Non
 # ─────────────── status ───────────────
 
 
+def test_busy_while_ubuntu_upgrades(
+    client: TestClient[Litestar], cfg: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _configure_token(cfg)
+    monkeypatch.setattr(status_mod, "os_upgrade_is_running", lambda: True)
+    assert _get_status(client).json()["busy_reasons"] == ["platform_update"]
+
+
 def test_idle_instance_has_no_busy_reasons(client: TestClient[Litestar], cfg: Config) -> None:
     _configure_token(cfg)
     resp = _get_status(client)

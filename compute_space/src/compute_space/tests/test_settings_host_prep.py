@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 from litestar.exceptions import HTTPException
@@ -295,3 +296,30 @@ async def test_apply_update_releases_lock_and_clears_token_on_failure(
     # token (so a later visitor doesn't see a stale progress log).
     assert not client_mod.apply_lock.locked()
     assert token_calls["clear"] == ["cleared"]
+
+
+def _behind(running: bool, error: str | None) -> MigrationStatus:
+    return MigrationStatus(
+        ok=False,
+        reason="behind",
+        message="behind",
+        current_host_version=15,
+        expected_version=16,
+        os_upgrade_running=running,
+        os_upgrade_error=error,
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("running", "error", "state", "notice"),
+    [(True, None, "OS_UPGRADING", "upgrading Ubuntu"), (False, "no space", "UPDATE_AVAILABLE", "no space")],
+)
+async def test_check_for_updates_reports_the_ubuntu_upgrade(
+    monkeypatch: pytest.MonkeyPatch, running: bool, error: str | None, state: str, notice: str
+) -> None:
+    monkeypatch.setattr(settings_mod, "system_agent_fetch", AsyncMock(return_value=FetchResult(state="UP_TO_DATE")))
+    monkeypatch.setattr(settings_mod, "system_agent_status", AsyncMock(return_value=_behind(running, error)))
+    result = await settings_mod.check_for_updates.fn()
+    assert result.state == state
+    assert result.error is not None and notice in result.error

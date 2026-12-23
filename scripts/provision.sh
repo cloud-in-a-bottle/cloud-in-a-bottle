@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# provision.sh — Bootstrap a fresh Ubuntu 24.04 server into a running Cloud in a Bottle instance.
+# provision.sh: Bootstrap a fresh Ubuntu 26.04 server into a running Cloud in a Bottle instance.
 #
 # Usage (run as root on the target server):
 #   curl -fsSL https://raw.githubusercontent.com/cloud-in-a-bottle/cloud-in-a-bottle/main/scripts/provision.sh | sudo bash -s -- --domain myhost.example.com
 #
 # Prerequisites:
-#   - Fresh Ubuntu 24.04 server with root access
+#   - Fresh Ubuntu 26.04 server with root access
 #   - DNS A record: <domain> -> server IP
 #   - DNS NS + A records for subdomain delegation (see docs)
 #
