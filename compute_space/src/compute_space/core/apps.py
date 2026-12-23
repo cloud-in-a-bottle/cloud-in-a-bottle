@@ -88,6 +88,7 @@ RESERVED_PATHS = {
     "/remove_app",
     "/stop_app",
     "/reload_app",
+    "/wipe_data_restart",
     "/api",
     "/health",
     "/app",
