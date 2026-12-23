@@ -112,7 +112,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get remove -y --purge podman crun
-          sudo apt-get install -y uidmap passt
+          sudo apt-get install -y uidmap
       - name: Allow unprivileged user namespaces
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Verify rootless podman works

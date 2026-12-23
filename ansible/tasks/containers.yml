@@ -15,8 +15,6 @@
     name:
       # newuidmap/newgidmap — setuid root, can't ship via pixi.
       - uidmap
-      # `pasta`, podman 5's default rootless network backend.
-      - passt
       # /etc/containers/policy.json + default registries.conf.  conda-forge ships equivalents under the pixi prefix
       # but podman searches /etc and ~/.config at runtime, so without this image builds fail with
       # "no policy.json file found".  Upstream calls the package "containers-common".
