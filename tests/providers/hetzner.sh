@@ -119,7 +119,7 @@ import json, sys
 print(json.dumps({
     'name': sys.argv[1],
     'server_type': sys.argv[2],
-    'image': 'ubuntu-24.04',
+    'image': 'ubuntu-26.04',
     'location': sys.argv[3],
     'ssh_keys': [int(sys.argv[4])],
     'public_net': {'enable_ipv4': True, 'enable_ipv6': True},

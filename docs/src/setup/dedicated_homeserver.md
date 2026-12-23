@@ -6,7 +6,7 @@ Cloud in a Bottle installs directly on the host. It runs various system services
 
 ## Prerequisites
 
-- Ubuntu 24.04 on the target machine, freshly installed.
+- Ubuntu 26.04 on the target machine, freshly installed.
 - SSH access as `root`, or as a user with sudo.
 - A root filesystem supporting idmapped mounts (ext4, xfs, or btrfs). Install fails early with a clear error if it does not.
 

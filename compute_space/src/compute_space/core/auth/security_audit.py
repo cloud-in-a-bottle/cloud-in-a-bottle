@@ -127,7 +127,7 @@ def _check_ssh_password_disabled() -> CheckResult:
                 return {"ok": False, "detail": f"sshd config: {line}"}
         return {
             "ok": True,
-            "detail": "PasswordAuthentication not found in sshd config (default: no on Ubuntu 24.04)",
+            "detail": "PasswordAuthentication not found in sshd config (default: no on Ubuntu 26.04)",
         }
     except Exception as e:
         return {"ok": True, "detail": f"Could not query sshd config: {e}"}

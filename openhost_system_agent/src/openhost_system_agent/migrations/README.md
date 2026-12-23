@@ -85,6 +85,18 @@ Because each checked-out release controls the rest of the walk, stable releases 
 must retain that support. A higher-version stable built from older, pre-RC code can stop before the final candidate
 hop. To test through such a release, explicitly pin the candidate, apply it, then return to the tags channel.
 
+## Ubuntu release upgrades
+
+Migration 16 only succeeds on Ubuntu 26.04 with every package fully installed, so **every later migration can assume 26.04**. A release upgrade needs reboots and can outlast the walk's time limit, so the walk doesn't run it:
+
+1. On an older release the migration raises `UbuntuUpgradeRequiredError`. The walk stops at that ref, installs its dependencies, starts openhost again, and starts `openhost-os-upgrade.service` (see os_upgrade.py). Nothing is recorded as failed.
+2. That unit installs pending updates, reboots if they need it, runs Ubuntu's release upgrader, and reboots again. It has no time limit, and stays enabled so that each boot continues where the last one stopped. The router and apps keep running except during the reboots. Other updates are refused meanwhile.
+3. Once on the new release it disables itself and starts the walk again, which passes the migration and carries on through later refs.
+
+After a failure the unit disables itself and the dashboard shows the error. The next update, scheduled or manual, tries again. Output of the release upgrader is in `/var/log/openhost-os-upgrade.log` and `/var/log/dist-upgrade/`.
+
+For the next Ubuntu release, raise `REQUIRED_UBUNTU`, and add a migration that checks it like migration 16 does. Hosts still on an older release then upgrade when they reach either migration.
+
 ## Pinning to a target ref
 
 By default the destination is the latest release tag. To follow a branch instead, append `#<branch>` to the remote URL (e.g. via `update set-remote` or the dashboard): `https://github.com/cloud-in-a-bottle/cloud-in-a-bottle#my-branch`. To pin a fixed tag or commit, append `@<ref>`: `https://github.com/cloud-in-a-bottle/cloud-in-a-bottle@v1.2.3`. `set-remote` rejects a branch after `@` and a non-branch after `#`, so the two can't be confused.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# build.sh: build a bootable Cloud in a Bottle VM image from the Ubuntu 24.04 cloud image.
+# build.sh: build a bootable Cloud in a Bottle VM image from the Ubuntu 26.04 cloud image.
 #
 # The recipe is deliberately plain: take Ubuntu's official cloud-image qcow2,
 # boot it once under QEMU with a cloud-init seed that runs our existing,
@@ -163,7 +163,7 @@ case "$ARCH" in
         MAKE_OVA="false"
         ;;
 esac
-CLOUD_IMG_URL="https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-$ARCH.img"
+CLOUD_IMG_URL="https://cloud-images.ubuntu.com/resolute/current/resolute-server-cloudimg-$ARCH.img"
 
 # ---- Validate --no-config-files and --public flags ----
 if [ "$NO_CONFIG_FILES" = "true" ]; then
@@ -269,9 +269,9 @@ echo "  Output dir:   $OUTPUT_DIR"
 echo ""
 
 # ---- 1. Fetch the Ubuntu cloud base image (cached) ----
-BASE_IMG="$CACHE_DIR/noble-server-cloudimg-$ARCH.img"
+BASE_IMG="$CACHE_DIR/resolute-server-cloudimg-$ARCH.img"
 if [ ! -f "$BASE_IMG" ]; then
-    echo "--- Downloading Ubuntu 24.04 cloud image ---"
+    echo "--- Downloading Ubuntu 26.04 cloud image ---"
     curl -fSL "$CLOUD_IMG_URL" -o "$BASE_IMG.tmp"
     mv "$BASE_IMG.tmp" "$BASE_IMG"
 else
@@ -449,7 +449,7 @@ if [ "$MAKE_OVA" = "true" ]; then
     <Info>Cloud in a Bottle $VERSION</Info>
     <Name>cloud-in-a-bottle-$VERSION</Name>
     <OperatingSystemSection ovf:id="94">
-      <Info>Ubuntu 24.04 (64-bit)</Info>
+      <Info>Ubuntu 26.04 (64-bit)</Info>
       <Description>Ubuntu_64</Description>
     </OperatingSystemSection>
     <VirtualHardwareSection>

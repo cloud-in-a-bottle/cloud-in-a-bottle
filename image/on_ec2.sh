@@ -45,7 +45,7 @@ SSH_OPTS=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLeve
           -o ServerAliveInterval=30 -o ConnectTimeout=10 -i "$EC2_SSH_KEY")
 
 AMI="$(aws ssm get-parameter --region "$EC2_REGION" \
-    --name /aws/service/canonical/ubuntu/server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id \
+    --name /aws/service/canonical/ubuntu/server/26.04/stable/current/arm64/hvm/ebs-gp3/ami-id \
     --query Parameter.Value --output text)"
 
 # Dead man's switch: the instance terminates itself (shutdown behavior below)

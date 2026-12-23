@@ -6,8 +6,10 @@ from unittest.mock import Mock
 
 import pytest
 
+from openhost_system_agent.migrations import runner
 from openhost_system_agent.migrations.migration_log import current_host_version
 from openhost_system_agent.migrations.migration_log import read_log
+from openhost_system_agent.migrations.registry import REGISTRY
 from openhost_system_agent.migrations.runner import apply_system_migrations
 from openhost_system_agent.migrations.versions import v0015_host_only_app_checkouts as migration
 
@@ -173,6 +175,7 @@ def test_runner_records_checkout_migration_and_retries(
     ledger = tmp_path / "migrations.jsonl"
     ledger.write_text('{"version":14,"success":true}\n')
     monkeypatch.setenv("OPENHOST_DATA_DIR", str(db_path.parent))
+    monkeypatch.setattr(runner, "REGISTRY", [m for m in REGISTRY if m.version <= 15])
     monkeypatch.setattr(os, "geteuid", lambda: 0)
     monkeypatch.setattr(subprocess, "run", Mock(return_value=subprocess.CompletedProcess([], 0, "inactive\n")))
     if interrupted:

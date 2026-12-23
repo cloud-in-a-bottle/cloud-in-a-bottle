@@ -7,7 +7,7 @@ If your machine is at home, it likely doesn't have a static IP. See [Deploying o
 ## Prerequisites
 
 - **A domain name you control**, and access to its DNS settings at your registrar or DNS provider. The examples use `mycooldomain.com`. You can use a subdomain of a domain you already own (`bottle.mycooldomain.com`); everything below works the same, just substitute it throughout.
-- A machine with a **static public IPv4** (the examples use `203.0.113.10`), running a freshly installed **Ubuntu 24.04**.
+- A machine with a **static public IPv4** (the examples use `203.0.113.10`), running a freshly installed **Ubuntu 26.04**.
 - SSH access as `root`, or as a user with sudo.
 - Inbound `80/tcp`, `443/tcp`, and `53/tcp+udp` reachable from the internet. 53 is required because instance runs its own authoritative DNS server. Some cloud providers put a firewall or security group in front of the machine by default, so make sure these ports are unblocked there.
 - A root filesystem supporting idmapped mounts (ext4, xfs, or btrfs). This is standard; install fails early with a clear error if it does not.

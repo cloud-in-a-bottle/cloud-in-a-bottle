@@ -14,7 +14,7 @@ Requirements:
   - on ubuntu: `apt install qemu-system-x86 qemu-utils` (x86-64), or `apt install qemu-system-arm qemu-efi-aarch64 qemu-utils` (arm64)
   - on an Apple silicon Mac: [UTM](https://mac.getutm.app/), or `brew install qemu`
 
-The release image is a self-contained Ubuntu 24.04 appliance with Cloud in a Bottle already setup. These files are published per release:
+The release image is a self-contained Ubuntu 26.04 appliance with Cloud in a Bottle already setup. These files are published per release:
 
 | File           | Use with                                                 |
 | -------------- | -------------------------------------------------------- |

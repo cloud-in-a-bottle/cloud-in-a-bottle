@@ -40,6 +40,7 @@
   vars:
     ansible_python_interpreter: /usr/bin/python3
   tasks:
+    - import_tasks: tasks/require_ubuntu.yml
     - import_tasks: tasks/apt_packages.yml
     - import_tasks: tasks/containers.yml
     - import_tasks: tasks/journald.yml

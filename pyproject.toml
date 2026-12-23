@@ -155,7 +155,7 @@ crun = ">=1.30.1,<1.31"
 
 # system-requirements only apply on the matching platform; on osx-arm64
 # they're ignored.  Linux runtime needs kernel >= 6.8 (idmapped mounts +
-# unprivileged user namespaces) and glibc >= 2.39 (Ubuntu 24.04).
+# unprivileged user namespaces) and glibc >= 2.39.
 [tool.pixi.system-requirements]
 linux = "6.8"
 libc = "2.39"

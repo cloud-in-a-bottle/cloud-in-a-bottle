@@ -100,6 +100,8 @@ def test_status_command_reports_a_pending_reboot(
     ok = MigrationStatus(ok=True, reason="", message="ok", current_host_version=1, expected_version=1)
     monkeypatch.setattr(cli, "get_migration_status", lambda: ok)
     monkeypatch.setattr(cli, "reboot_pending", lambda: pending)
+    monkeypatch.setattr(cli, "os_upgrade_is_running", lambda: False)
+    monkeypatch.setattr(cli, "os_upgrade_error", lambda: None)
     cli.StatusCmd()()
     out = json.loads(capsys.readouterr().out)
     assert out["ok"] is True

@@ -39,7 +39,7 @@
 # net.ipv4.ip_unprivileged_port_start = 25: apps bind rootless on 0.0.0.0:<host_port>, including 25 for SMTP
 # apps.  Must match compute_space.core.manifest.UNPRIVILEGED_PORT_FLOOR.
 #
-# kernel.apparmor_restrict_unprivileged_userns = 0: Ubuntu 24.04 blocks unprivileged user namespaces unless the
+# kernel.apparmor_restrict_unprivileged_userns = 0: Ubuntu blocks unprivileged user namespaces unless the
 # binary has an AppArmor profile.  apt podman shipped one; conda-forge podman doesn't
 - name: Configure podman-related sysctls
   copy:
