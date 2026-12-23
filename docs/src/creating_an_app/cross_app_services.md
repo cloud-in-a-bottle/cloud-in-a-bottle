@@ -113,6 +113,24 @@ To get the router's public URL:
 - Prefer the `X-OpenHost-Router-URL` header on the request that served the page, and pass it to your frontend. It's the router on whichever of the instance's domains the visitor used.
 - Fall back to `BOTTLE_ROUTER_PUBLIC_URL` (the router on the primary domain) only when there's no request to read the header from, as with a static frontend.
 
+#### Calling a service by URL
+
+You can also call a service that isn't in your manifest, by naming it in headers instead of using a shortname:
+
+```
+GET|POST|... <router>/api/services/v2/call-by-url/<rest>
+X-OpenHost-Service: github.com/imbue-openhost/openhost/services/secrets
+X-OpenHost-Service-Version: >=0.1.0
+```
+
+`X-OpenHost-Service-Version` is optional and defaults to any version. Everything else works as above. Declaring the services you know about is still better: the owner sees them, and approves their grants, when installing your app.
+
+Browsers can't set headers on a WebSocket, so browser WebSocket calls need a shortname.
+
+#### Calling from outside the instance
+
+A limited API token, created in Settings, can call the services the owner chose for it, using `call-by-url`. Providers see it as a consumer named `token:<name>`, with its own grants. The colon can't appear in an app's name, so the two can't be confused.
+
 ### Provider selection
 
 Each service URL has one default provider, resolved in this order:
@@ -128,6 +146,14 @@ If nothing provides the service at all, or the resolved default's version doesn'
 #### Builtin providers
 
 The router can provide a service itself instead of proxying to an app. A builtin looks like any other provider to a consumer (same call path, same headers, same permission model), and appears in the provider listings under the app ID `_openhost_router`. It holds a service until the owner points that service at an app, and takes it back over when the owner clears that choice.
+
+#### Providers on a linked instance
+
+The owner can link another instance in Settings, and choose which of its services apps here may use. Its providers appear in the provider listings with `linked_instance` set to the link's name, and are called in the same way. They are only used by default if nothing on this instance provides the service.
+
+- Your app must hold every grant that the link's token has for the provider. If one is missing you get the usual 403, with `scope: "app"` and a `grant_url`.
+- The provider sees the link's token as its consumer, not your app.
+- Only common request and response headers are passed on, and WebSockets aren't supported.
 
 #### Calling a specific provider
 
@@ -240,11 +266,15 @@ These endpoints back the owner-facing UI and are authenticated by the owner logi
 
 The `grant` field on these endpoints is whatever shape the service defines, and is passed through the router verbatim.
 
+**Your own access**
+
+- `GET /api/services/v2/access`: what the calling app or limited token can use. Authenticated with its token. Returns `{name, services: [{service_url, grants, providers}]}`.
+
 **Default provider**
 
 Each service URL has at most one default provider. Calls without an explicit provider use it; see Provider selection above for how it's resolved when the owner hasn't picked one.
 
-Both listing endpoints describe each provider as `{service_url, app_id, app_name, service_version, endpoint, status, is_default}`, with the router's builtins included as providers (`app_id: "_openhost_router"`, always `running`).
+Both listing endpoints describe each provider as `{service_url, app_id, app_name, service_version, endpoint, status, is_default, linked_instance}`, with the router's builtins included as providers (`app_id: "_openhost_router"`, always `running`).
 
 - `GET /api/services/v2`: an array of every provider of every service.
 - `GET /api/services/v2/providers?service=<url>`: `{"providers": [...]}`, narrowed to one service. Accepts both owner auth and app bearer tokens, so consumer apps can discover providers at runtime.

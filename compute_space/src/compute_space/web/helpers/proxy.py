@@ -130,6 +130,77 @@ _HTTP_RESPONSE_EXCLUDED_HEADERS = frozenset(
 )
 
 
+async def read_request_body(request: Request[Any, Any, Any]) -> bytes | None:
+    """The whole request body, or None if the client didn't declare one."""
+    # Read the inbound body eagerly so we fully consume the ASGI receive
+    # channel before we start proxying the response.  Streaming the body via
+    # an async generator that called ``receive()`` inside httpx's send loop
+    # created a race: if the ASGI server delivered an ``http.disconnect``
+    # while the generator was suspended (between send and response), the
+    # proxy would surface a 500 to the client.  Eager reading also avoids
+    # httpx injecting ``Transfer-Encoding: chunked`` on bodyless GETs.
+    body_parts: list[bytes] = []
+    while True:
+        msg = await request.receive()
+        if msg["type"] == "http.request":
+            if chunk := msg.get("body"):
+                body_parts.append(chunk)
+            if not msg.get("more_body", False):
+                break
+        elif msg["type"] == "http.disconnect":
+            break
+
+    # Pass content=None for truly bodyless requests (e.g. GET with no
+    # Content-Length / Transfer-Encoding) so httpx omits body framing
+    # entirely.  For requests that explicitly declared a body -- even an
+    # empty one (Content-Length: 0) -- forward the bytes so the backend
+    # sees the same semantics the client intended.
+    has_declared_body = "content-length" in request.headers or "transfer-encoding" in request.headers
+    return b"".join(body_parts) if has_declared_body else None
+
+
+async def relay_response(
+    client: httpx.AsyncClient, upstream_response: httpx.Response, headers: list[tuple[str, str]]
+) -> ASGIResponse:
+    """Pass a streaming upstream response on with ``headers``, and close it and the client once it is sent."""
+    # we have to pull this out so we can set it on the ASGIResponse before we return it
+    media_type = upstream_response.headers.get("Content-Type")
+
+    # Buffer small responses instead of streaming.  Streaming forces
+    # chunked transfer-encoding and uses an anyio task group with a
+    # disconnect listener that can cancel the stream before the terminus
+    # chunk is sent, causing intermittent ChunkedEncodingError.
+    upstream_content_length = upstream_response.headers.get("content-length")
+    should_buffer = upstream_content_length is not None and int(upstream_content_length) <= _BUFFER_THRESHOLD
+    if should_buffer:
+        body = await upstream_response.aread()
+        await upstream_response.aclose()
+        await client.aclose()
+        return ASGIResponse(
+            body=body,
+            status_code=upstream_response.status_code,
+            media_type=media_type,
+            headers=headers,
+        )
+
+    async def stream_body() -> AsyncIterator[bytes]:
+        try:
+            # aiter_bytes (not aiter_raw) so httpx decodes any content-encoding the backend applied
+            async for chunk in upstream_response.aiter_bytes():
+                yield chunk
+        finally:
+            await upstream_response.aclose()
+            await client.aclose()
+
+    return ASGIStreamingResponse(
+        iterator=stream_body(),
+        status_code=upstream_response.status_code,
+        media_type=media_type,
+        # the typing is wrong here? opened an issue.
+        headers=headers,  # type: ignore
+    )
+
+
 async def proxy_http_request(
     request: Request[Any, Any, Any],
     target: ProxyTarget,
@@ -168,32 +239,7 @@ async def proxy_http_request(
         request.headers, _HTTP_REQUEST_EXCLUDED_HEADERS, extra_headers
     )
 
-    # Read the inbound body eagerly so we fully consume the ASGI receive
-    # channel before we start proxying the response.  Streaming the body via
-    # an async generator that called ``receive()`` inside httpx's send loop
-    # created a race: if the ASGI server delivered an ``http.disconnect``
-    # while the generator was suspended (between send and response), the
-    # proxy would surface a 500 to the client.  Eager reading also avoids
-    # httpx injecting ``Transfer-Encoding: chunked`` on bodyless GETs.
-    body_parts: list[bytes] = []
-    while True:
-        msg = await request.receive()
-        if msg["type"] == "http.request":
-            if chunk := msg.get("body"):
-                body_parts.append(chunk)
-            if not msg.get("more_body", False):
-                break
-        elif msg["type"] == "http.disconnect":
-            break
-    request_body = b"".join(body_parts)
-
-    # Pass content=None for truly bodyless requests (e.g. GET with no
-    # Content-Length / Transfer-Encoding) so httpx omits body framing
-    # entirely.  For requests that explicitly declared a body -- even an
-    # empty one (Content-Length: 0) -- forward the bytes so the backend
-    # sees the same semantics the client intended.
-    has_declared_body = "content-length" in request.headers or "transfer-encoding" in request.headers
-    content = request_body if has_declared_body else None
+    content = await read_request_body(request)
 
     # ``timeout`` bounds connect/write/pool so we fail fast when an app is down.
     # ``read_timeout`` is kept separate and defaults to None (no read deadline):
@@ -220,48 +266,13 @@ async def proxy_http_request(
             await client.aclose()
             return ASGIResponse(body=b"App disconnected unexpectedly", status_code=502, media_type="text/plain")
 
-        # we have to pull this out so we can set it on the ASGIResponse before we return it
-        media_type = upstream_response.headers.get("Content-Type")
-
         new_response_headers = [
             (k, v)
             for k, v in upstream_response.headers.multi_items()
             if k.lower() not in _HTTP_RESPONSE_EXCLUDED_HEADERS
         ]
 
-        # Buffer small responses instead of streaming.  Streaming forces
-        # chunked transfer-encoding and uses an anyio task group with a
-        # disconnect listener that can cancel the stream before the terminus
-        # chunk is sent, causing intermittent ChunkedEncodingError.
-        upstream_content_length = upstream_response.headers.get("content-length")
-        should_buffer = upstream_content_length is not None and int(upstream_content_length) <= _BUFFER_THRESHOLD
-        if should_buffer:
-            body = await upstream_response.aread()
-            await upstream_response.aclose()
-            await client.aclose()
-            return ASGIResponse(
-                body=body,
-                status_code=upstream_response.status_code,
-                media_type=media_type,
-                headers=new_response_headers,
-            )
-
-        async def stream_body() -> AsyncIterator[bytes]:
-            try:
-                # aiter_bytes (not aiter_raw) so httpx decodes any content-encoding the backend applied
-                async for chunk in upstream_response.aiter_bytes():
-                    yield chunk
-            finally:
-                await upstream_response.aclose()
-                await client.aclose()
-
-        return ASGIStreamingResponse(
-            iterator=stream_body(),
-            status_code=upstream_response.status_code,
-            media_type=media_type,
-            # the typing is wrong here? opened an issue.
-            headers=new_response_headers,  # type: ignore
-        )
+        return await relay_response(client, upstream_response, new_response_headers)
     except BaseException:
         # If we never reached the return-with-iterator path we have to close
         # the client ourselves; otherwise the cleanup happens inside

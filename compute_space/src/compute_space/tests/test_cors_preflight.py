@@ -128,7 +128,9 @@ def test_preflight_does_not_disclose_app_existence(
         assert missing.headers["Access-Control-Allow-Origin"] == origin
         assert missing.headers["Access-Control-Allow-Credentials"] == "true"
         assert missing.headers["Access-Control-Allow-Methods"] == "GET, POST, PUT, DELETE, PATCH, OPTIONS"
-        assert missing.headers["Access-Control-Allow-Headers"] == "Content-Type, Authorization"
+        assert missing.headers["Access-Control-Allow-Headers"] == (
+            "Content-Type, Authorization, X-OpenHost-Service, X-OpenHost-Service-Version, X-OpenHost-Provider"
+        )
     else:
         assert missing.json() == {"status_code": 403, "detail": "Forbidden"}
         assert "Access-Control-Allow-Origin" not in missing.headers

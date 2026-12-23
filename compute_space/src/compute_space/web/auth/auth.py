@@ -31,11 +31,14 @@ from compute_space.core.auth.auth import AuthenticatedAccessor
 from compute_space.core.auth.auth import AuthenticatedApp
 from compute_space.core.auth.auth import AuthenticatedGuest
 from compute_space.core.auth.auth import AuthenticatedOwner
+from compute_space.core.auth.auth import AuthenticatedScopedToken
 from compute_space.core.auth.auth import is_openhost_credential
 from compute_space.core.auth.auth import validate_api_token
 from compute_space.core.auth.auth import validate_app_token
+from compute_space.core.auth.auth import validate_scoped_token
 from compute_space.core.auth.auth import validate_session_token
 from compute_space.core.auth.guests import guest_can_access_app
+from compute_space.core.auth.platform_grants import can_access_app
 from compute_space.core.domains import Domain
 from compute_space.core.domains import host_with_request_port
 from compute_space.db import get_db
@@ -253,11 +256,15 @@ def authenticate(connection: AnyConnection, db: sqlite3.Connection) -> Authentic
         if authenticated_user := validate_session_token(session_token, db):
             return authenticated_user
 
-    # api and app tokens are bearer tokens in X-OpenHost-Authorization, or the deprecated Authorization.
+    # api, scoped and app tokens are bearer tokens in X-OpenHost-Authorization, or the deprecated Authorization.
     if token := _get_bearer_token_if_set(connection):
         # api token
         if authenticated_api_token := validate_api_token(token, db):
             return authenticated_api_token
+
+        # scoped api token
+        if authenticated_scoped_token := validate_scoped_token(token, db):
+            return authenticated_scoped_token
 
         # app token
         if authenticated_app := validate_app_token(token, db):
@@ -342,6 +349,32 @@ def verify_app_auth(connection: AnyConnection) -> str:
     raise NotAuthorizedException(detail="app authentication required")
 
 
+def verify_service_caller_auth(connection: AnyConnection) -> str:
+    """Verify that the request comes from something that can call services: an app, or a scoped API token.
+
+    returns its caller id; raises NotAuthorizedException if not authenticated.
+    """
+    with closing(get_db()) as db:
+        accessor = authenticate(connection, db=db)
+    return accessor.token_id if isinstance(accessor, AuthenticatedScopedToken) else verify_app_auth(connection)
+
+
+def scoped_token_id(connection: AnyConnection, db: sqlite3.Connection) -> str | None:
+    accessor = authenticate(connection, db=db)
+    return accessor.token_id if isinstance(accessor, AuthenticatedScopedToken) else None
+
+
+def is_app_access_granted(connection: AnyConnection, app: App) -> bool:
+    """Whether the request carries an app's or scoped token whose grants let it use ``app`` as the owner."""
+    with closing(get_db()) as db:
+        accessor = authenticate(connection, db=db)
+    if isinstance(accessor, AuthenticatedScopedToken):
+        return can_access_app(accessor.token_id, app.app_id)
+    if isinstance(accessor, AuthenticatedApp):
+        return can_access_app(accessor.app_id, app.app_id)
+    return False
+
+
 def require_owner_auth(connection: AnyConnection, _route_handler: BaseRouteHandler) -> None:
     """Adapt verify_owner_auth to be used as a route guard."""
     verify_owner_auth(connection)
@@ -380,6 +413,11 @@ def require_app_auth(connection: AnyConnection, _route_handler: BaseRouteHandler
     verify_app_auth(connection)
 
 
+def require_service_caller_auth(connection: AnyConnection, _route_handler: BaseRouteHandler) -> None:
+    """Adapt verify_service_caller_auth to be used as a route guard."""
+    verify_service_caller_auth(connection)
+
+
 def require_auto_suspend_auth(connection: AnyConnection, _route_handler: BaseRouteHandler) -> None:
     """Guard for the host that suspends this instance, which authenticates with the status token from config.toml.
     An instance without one isn't auto-suspended, so the route doesn't exist there."""
@@ -391,14 +429,14 @@ def require_auto_suspend_auth(connection: AnyConnection, _route_handler: BaseRou
         raise NotAuthorizedException(detail="auto-suspend status token required")
 
 
-def require_owner_or_app_auth(connection: AnyConnection, _route_handler: BaseRouteHandler) -> None:
-    """Guard that passes if the caller is either an owner (user/API key) or an app."""
+def require_owner_or_service_caller_auth(connection: AnyConnection, _route_handler: BaseRouteHandler) -> None:
+    """Guard that passes if the caller is an owner (user/API key), an app or a scoped token."""
     try:
         verify_owner_auth(connection)
         return
     except NotAuthorizedException:
         pass
-    verify_app_auth(connection)
+    verify_service_caller_auth(connection)
 
 
 def build_login_url(zone: Domain, netloc: str, path: str, query: str) -> str:

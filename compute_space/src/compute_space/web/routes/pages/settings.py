@@ -22,6 +22,12 @@ from compute_space.web.routes.api.archive_backend import BackendStateResponse
 from compute_space.web.routes.api.archive_backend import archive_backend_status
 from compute_space.web.routes.api.domains import DomainInfo
 from compute_space.web.routes.api.domains import domain_list
+from compute_space.web.routes.api.links import LinkInfo
+from compute_space.web.routes.api.links import link_infos
+from compute_space.web.routes.api.scoped_tokens import KnownGrant
+from compute_space.web.routes.api.scoped_tokens import ScopedTokenInfo
+from compute_space.web.routes.api.scoped_tokens import known_grants
+from compute_space.web.routes.api.scoped_tokens import scoped_token_infos
 from compute_space.web.routes.api.settings import AppAutoUpdateResponse
 from compute_space.web.routes.api.settings import AutoUpdateResponse
 from compute_space.web.routes.api.settings import app_auto_update_response
@@ -39,6 +45,9 @@ class SettingsPageData:
     app_auto_update: AppAutoUpdateResponse
     domains: list[DomainInfo]
     tokens: list[ApiToken]
+    scoped_tokens: list[ScopedTokenInfo]
+    links: list[LinkInfo]
+    known_grants: list[KnownGrant]
     services: list[ServiceProvider]
     archive_backend: BackendStateResponse
 
@@ -50,6 +59,9 @@ async def settings_page(config: NamedDependency[Config], db: NamedDependency[sql
         app_auto_update=app_auto_update_response(db),
         domains=domain_list(config, db),
         tokens=list_api_tokens(db),
+        scoped_tokens=scoped_token_infos(db),
+        links=link_infos(db),
+        known_grants=known_grants(),
         services=list_all_service_providers(db),
         archive_backend=archive_backend_status(config, db, archive_backend.read_state(db), meta_dumps=None),
     )
@@ -58,6 +70,7 @@ async def settings_page(config: NamedDependency[Config], db: NamedDependency[sql
         template_name="settings.html",
         context={
             "apps": apps,
+            "all_apps": db.execute("SELECT app_id, name FROM apps ORDER BY name").fetchall(),
             "styles": list(Style),
             "app_list_layouts": list(AppListLayout),
             "owner_username": read_owner_username(db),

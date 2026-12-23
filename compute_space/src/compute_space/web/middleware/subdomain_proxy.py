@@ -24,6 +24,7 @@ from compute_space.core.logging import logger
 from compute_space.core.proxy_target import LocalPort
 from compute_space.db import get_db
 from compute_space.web.auth.auth import auth_required_response
+from compute_space.web.auth.auth import is_app_access_granted
 from compute_space.web.auth.auth import verify_guest_auth
 from compute_space.web.auth.auth import verify_owner_auth
 from compute_space.web.auth.confirm_navigation import NavigationConfirmationRequired
@@ -209,7 +210,8 @@ class SubdomainProxyMiddleware:
             if guest := verify_guest_auth(connection, app=app, allow_cross_site_navigation=True):
                 user_id, username = guest.user_id, guest.username
             else:
-                verify_owner_auth(connection, allow_cross_site_navigation=True)
+                if not is_app_access_granted(connection, app):
+                    verify_owner_auth(connection, allow_cross_site_navigation=True)
                 extra_headers.append(IS_OWNER_HEADER)
                 with closing(get_db()) as db:
                     user_id, username = read_owner(db)

@@ -22,7 +22,11 @@ Apps intentionally cannot communicate directly with other apps - any app-to-app 
 
 Every route requires the owner's session unless the app's manifest lists it in `public_paths`. The router checks this before proxying, so an unauthenticated request never reaches an app that did not ask for one.
 
-Three credentials authenticate as you, all documented in [Overview](./overview.md#access): the browser session cookie, API tokens, and each app's own token for [cross-app calls](../creating_an_app/cross_app_services.md). App tokens identify the calling app to a provider; they are not owner credentials and cannot be used to reach the dashboard.
+Three credentials are accepted, all documented in [Overview](./overview.md#access): the browser session cookie, API tokens, and each app's own token for [cross-app calls](../creating_an_app/cross_app_services.md). App tokens identify the calling app to a provider; they are not owner credentials and cannot be used to reach the dashboard.
+
+The session cookie and full access API tokens authenticate as you. A limited API token doesn't: like an app, it can only call services, and only the ones you chose for it.
+
+You can also let an app or a limited token open another app as you. It then has full access to everything in that app, so grant this sparingly.
 
 In line with standard practice, owner sessions are accepted on cross-origin full-page GET navigations (links, redirects) and refused on every other cross-origin request, including `fetch`, frames, images and scripts. So JavaScript running in one app cannot make owner-authenticated calls to the router or to another app on your behalf. Apps should make sure GET requests have no side effects, or where they do (eg OAuth callbacks), validate the request before acting on it.
 
@@ -41,6 +45,18 @@ No openhost credential is forwarded to an app, since the app could replay it aga
 Send your token as `X-OpenHost-Authorization: Bearer <token>`. Like every `X-OpenHost-*` header it is stripped by name, whatever its value, which leaves `Authorization` free for the app's own use. The session cookie is likewise stripped from `Cookie` by name.
 
 Plain `Authorization: Bearer <token>` is deprecated but still accepted. It is only dropped when the router recognises the token, so a mistyped or expired token is forwarded to the app on `public_paths` routes.
+
+## Linked instances
+
+Linking another instance lets apps here call its services. It only works in one direction, so you can link a more exposed instance to a more private one: if the exposed one is compromised, the link gives an attacker no way in.
+
+- This instance makes every request, using a limited token from the other one. The other instance gets no credential for this one, and isn't sent its address.
+- Nothing is used until you enable it. A service the other instance adds later stays off, and a provider on this instance always takes priority.
+- Cookies, redirects and most other headers are dropped from responses.
+
+The other instance can still see what apps send it, and can return false or malicious data. Apps should treat that data as untrusted.
+
+Its token is stored unencrypted in this instance's database, because it has to be sent with each request.
 
 ## Catalog apps
 

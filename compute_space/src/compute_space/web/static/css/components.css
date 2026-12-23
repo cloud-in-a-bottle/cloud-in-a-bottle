@@ -1384,10 +1384,20 @@ select {
   min-width: 0;
 }
 
-.check-list > label {
+.check-list label {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
+}
+
+/* One choice per line, for long labels. */
+.check-list--column {
+  flex-direction: column;
+  flex-wrap: nowrap;
+}
+
+.check-list .check-list {
+  margin: var(--space-2) 0 var(--space-2) var(--space-6);
 }
 
 /* ── Copyable value ─────────────────────────────────────────────────────

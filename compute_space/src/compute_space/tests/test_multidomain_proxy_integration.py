@@ -142,9 +142,10 @@ def proxy_config(tmp_path: Path, backend_port: int) -> Config:
     with closing(open_db(cfg)) as db:
         seed_domains(db, PRIMARY, [DomainRecord(LOCAL.name, LOCAL.tls)])
     _seed_app(cfg.db_path, "myapp", backend_port, public_paths=["/"])
-    # App ports are unique in the DB; this app is only used for auth/interception tests.
-    _seed_app(cfg.db_path, "privapp", backend_port + 1, public_paths=[])
-    _seed_app(cfg.db_path, "mixedapp", backend_port + 2, public_paths=["/public"])
+    # App ports are unique in the DB. These are never connected to, and are below the ephemeral range so they can't
+    # clash with a port a test's server is given.
+    _seed_app(cfg.db_path, "privapp", 9001, public_paths=[])
+    _seed_app(cfg.db_path, "mixedapp", 9002, public_paths=["/public"])
     return cfg
 
 

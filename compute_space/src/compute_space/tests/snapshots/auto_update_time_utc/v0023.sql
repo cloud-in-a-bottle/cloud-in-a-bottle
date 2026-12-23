@@ -86,6 +86,26 @@ CREATE TABLE invites (
     expires_at TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TABLE linked_instances (
+    link_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    base_url TEXT NOT NULL,
+    token TEXT NOT NULL,
+    refreshed_at TEXT,
+    error TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE linked_providers (
+    link_id TEXT NOT NULL REFERENCES linked_instances(link_id) ON DELETE CASCADE,
+    service_url TEXT NOT NULL,
+    remote_app_id TEXT NOT NULL,
+    app_name TEXT NOT NULL,
+    service_version TEXT NOT NULL,
+    status TEXT NOT NULL,
+    grants TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (link_id, service_url, remote_app_id)
+);
 CREATE TABLE "permissions_v2" (
                 consumer_app_id TEXT NOT NULL,
                 service_url TEXT NOT NULL,
@@ -99,7 +119,14 @@ CREATE TABLE schema_version (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     version INTEGER NOT NULL
 );
-INSERT INTO "schema_version" VALUES(1,22);
+INSERT INTO "schema_version" VALUES(1,23);
+CREATE TABLE scoped_tokens (
+    token_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    token_hash TEXT NOT NULL UNIQUE,
+    expires_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 CREATE TABLE "service_defaults" (
                 service_url TEXT PRIMARY KEY,
                 app_id TEXT NOT NULL,
@@ -126,6 +153,19 @@ INSERT INTO "settings" VALUES('auto_update_enabled','0');
 INSERT INTO "settings" VALUES('auto_update_time','14:30');
 INSERT INTO "settings" VALUES('auto_update_timezone','UTC');
 INSERT INTO "settings" VALUES('app_auto_update_enabled','0');
+CREATE TABLE token_permissions (
+    token_id TEXT NOT NULL REFERENCES scoped_tokens(token_id) ON DELETE CASCADE,
+    service_url TEXT NOT NULL,
+    grant_payload TEXT NOT NULL,
+    scope TEXT NOT NULL DEFAULT 'global' CHECK(scope IN ('global', 'app')),
+    provider_app_id TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (token_id, service_url, grant_payload, scope, provider_app_id)
+);
+CREATE TABLE token_services (
+    token_id TEXT NOT NULL REFERENCES scoped_tokens(token_id) ON DELETE CASCADE,
+    service_url TEXT NOT NULL,
+    PRIMARY KEY (token_id, service_url)
+);
 CREATE TABLE users (
     user_id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT NOT NULL UNIQUE,

@@ -37,6 +37,7 @@ from compute_space.db.versioned.migrations.v0021_app_auto_update_off_for_existin
     Migration0021AppAutoUpdateOffForExisting,
 )
 from compute_space.db.versioned.migrations.v0022_guest_invites import Migration0022GuestInvites
+from compute_space.db.versioned.migrations.v0023_scoped_tokens_and_links import Migration0023ScopedTokensAndLinks
 
 # Numbered migrations in apply order. Versions MUST start at 2 and be
 # contiguous. v0 (legacy) and v1 (baseline produced by the existing
@@ -63,4 +64,5 @@ REGISTRY: list[Migration] = [
     Migration0020DropImageVerificationState(),
     Migration0021AppAutoUpdateOffForExisting(),
     Migration0022GuestInvites(),
+    Migration0023ScopedTokensAndLinks(),
 ]

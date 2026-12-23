@@ -12,12 +12,19 @@
 
   {% call spec_list() %}
     {{ spec_row("Service", service_url) }}
+    {% if linked %}{{ spec_row("Provider", linked.remote.app_name ~ " on linked instance " ~ linked.link.name) }}{% endif %}
     {% if not already_granted %}<dt>Grant</dt><dd><code>{{ grant | tojson }}</code></dd>{% endif %}
   {% endcall %}
 
 {% if already_granted %}
   {{ notice("This permission is already granted.", tone="ok") }}
 {% else %}
+  {% if opened_app_name %}
+  {% call notice(tone="warn", tag="div") %}
+    This gives <strong>{{ app_name }}</strong> full access to the <strong>{{ opened_app_name }}</strong> app, as if it
+    were you.
+  {% endcall %}
+  {% endif %}
   <div class="actions">
     {{ button("Grant", variant="primary", id="grant-btn") }}
   </div>
@@ -28,13 +35,15 @@ document.getElementById("grant-btn").addEventListener("click", async () => {
   btn.disabled = true;
   btn.textContent = "Granting…";
   try {
-    const resp = await fetch("/api/permissions/v2/grant_global_scoped", {
+    const linkedProvider = {{ (linked.provider_id if linked else none) | tojson }};
+    const resp = await fetch("/api/permissions/v2/" + (linkedProvider ? "grant_linked" : "grant_global_scoped"), {
       method: "POST",
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({
         app_id: {{ app_id | tojson }},
         service_url: {{ service_url | tojson }},
         grant: {{ grant | tojson }},
+        ...(linkedProvider && {provider_app_id: linkedProvider}),
       }),
     });
     if (!resp.ok) {
