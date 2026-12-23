@@ -19,12 +19,7 @@
 {% if already_granted %}
   {{ notice("This permission is already granted.", tone="ok") }}
 {% else %}
-  {% if opened_app_name %}
-  {% call notice(tone="warn", tag="div") %}
-    This gives <strong>{{ app_name }}</strong> full access to the <strong>{{ opened_app_name }}</strong> app, as if it
-    were you.
-  {% endcall %}
-  {% endif %}
+  {% if platform_description %}{{ notice("This lets " ~ app_name ~ " " ~ platform_description ~ ".", tone="warn") }}{% endif %}
   <div class="actions">
     {{ button("Grant", variant="primary", id="grant-btn") }}
   </div>

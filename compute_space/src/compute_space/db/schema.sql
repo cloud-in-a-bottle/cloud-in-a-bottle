@@ -24,7 +24,9 @@ CREATE TABLE IF NOT EXISTS apps (
     manifest_raw TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-    guest_paths TEXT NOT NULL DEFAULT '[]'
+    guest_paths TEXT NOT NULL DEFAULT '[]',
+    -- The app or scoped token that installed this app through the platform service, or NULL if the owner did.
+    deployed_by TEXT
 );
 
 CREATE TABLE IF NOT EXISTS app_databases (

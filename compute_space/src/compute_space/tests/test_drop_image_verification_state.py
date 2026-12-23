@@ -36,8 +36,8 @@ def test_upgrade_drops_only_verification_state_and_is_repeatable(tmp_path: Path,
     with closing(sqlite3.connect(path)) as db:
         assert read_version(db) == REGISTRY[-1].version
         assert "prebuilt_image_verified" not in {row[1] for row in db.execute("PRAGMA table_info(apps)")}
-        # v20 dropped the verification column (last before); v21 then appended guest_paths.
+        # v20 dropped the verification column (last before); later ones then appended guest_paths and deployed_by.
         after = db.execute("SELECT * FROM apps").fetchall()
-        assert [row[:-1] for row in after] == [row[:-1] for row in before]
-        assert [row[-1] for row in after] == ["[]"]
+        assert [row[:-2] for row in after] == [row[:-1] for row in before]
+        assert [row[-2:] for row in after] == [("[]", None)]
         assert db.execute("PRAGMA foreign_key_check").fetchall() == []

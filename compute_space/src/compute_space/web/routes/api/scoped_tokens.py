@@ -15,9 +15,15 @@ from litestar.params import FromPath
 from compute_space.core.auth.permissions_v2 import WireGrant
 from compute_space.core.auth.permissions_v2 import get_all_permissions_v2
 from compute_space.core.auth.permissions_v2 import insert_permission
+from compute_space.core.auth.platform_grants import ALL_APPS
+from compute_space.core.auth.platform_grants import OWN_APPS
 from compute_space.core.auth.platform_grants import PLATFORM_SERVICE_URL
+from compute_space.core.auth.platform_grants import READ_SYSTEM_GRANT
 from compute_space.core.auth.platform_grants import access_app_grant
 from compute_space.core.auth.platform_grants import accessible_app_id
+from compute_space.core.auth.platform_grants import deploy_grant
+from compute_space.core.auth.platform_grants import manage_apps_grant
+from compute_space.core.auth.platform_grants import read_apps_grant
 from compute_space.core.auth.scoped_tokens import create_scoped_token
 from compute_space.core.auth.scoped_tokens import list_scoped_tokens
 from compute_space.web.auth.auth import require_owner_auth
@@ -75,11 +81,20 @@ class KnownGrant:
 
 
 def known_grants() -> list[KnownGrant]:
-    """The distinct global grants in use, to offer when choosing a new token's grants."""
-    found: list[KnownGrant] = []
+    """The platform's own grants and the distinct global ones in use, to offer when choosing a new token's grants."""
+    found = [
+        KnownGrant(PLATFORM_SERVICE_URL, grant)
+        for grant in (
+            READ_SYSTEM_GRANT,
+            read_apps_grant(ALL_APPS),
+            manage_apps_grant(OWN_APPS),
+            manage_apps_grant(ALL_APPS),
+            deploy_grant(""),
+        )
+    ]
     for p in get_all_permissions_v2():
         known = KnownGrant(p.service_url, p.grant)
-        if p.scope == "global" and p.service_url != PLATFORM_SERVICE_URL and known not in found:
+        if p.scope == "global" and accessible_app_id(p.service_url, p.grant) is None and known not in found:
             found.append(known)
     return found
 
@@ -98,7 +113,7 @@ def scoped_token_infos(db: sqlite3.Connection) -> list[ScopedTokenInfo]:
                 grants=[
                     TokenGrant(p.service_url, p.grant, p.scope, p.provider_app_id)
                     for p in permissions
-                    if p.service_url != PLATFORM_SERVICE_URL
+                    if accessible_app_id(p.service_url, p.grant) is None
                 ],
                 apps=sorted(app_names[a] for a in app_ids if a in app_names),
                 expires_at=token.expires_at,
@@ -123,7 +138,7 @@ async def scoped_tokens_create(
     if data.expiry_hours is not None and data.expiry_hours <= 0:
         raise ValidationException(detail="Expiry must be positive")
     service_urls = [s.service_url.strip() for s in data.services]
-    if not all(service_urls) or PLATFORM_SERVICE_URL in service_urls:
+    if not all(service_urls):
         raise ValidationException(detail="Unknown service")
     installed = {r["app_id"] for r in db.execute("SELECT app_id FROM apps").fetchall()}
     if not installed.issuperset(data.app_ids):

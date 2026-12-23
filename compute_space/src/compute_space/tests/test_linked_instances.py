@@ -358,7 +358,7 @@ def test_an_app_can_open_another_only_once_granted(private: Instance) -> None:
     grant = {"capability": "access_app", "app_id": "NotesApp1111"}
     params = {"app": CONSUMER_APP, "service": "github.com/cloud-in-a-bottle/cloud-in-a-bottle/services/platform"}
     page = private.owner_api("GET", "/approve-permissions-v2", params={**params, "grant": json.dumps(grant)})
-    assert "full access to the <strong>notes</strong>" in page.text
+    assert "This lets soreness-tracker use the app notes as if it were you" in page.text
     body = {"app_id": CONSUMER_APP, "service_url": params["service"], "grant": grant}
     assert private.owner_api("POST", "/api/permissions/v2/grant_global_scoped", json=body).status_code == 200
     assert requests.get(url, headers=auth, timeout=20).status_code == 200

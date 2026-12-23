@@ -12,6 +12,7 @@ import attr
 
 from compute_space.core.app_id import ROUTER_APP_ID
 from compute_space.core.app_id import ROUTER_APP_NAME
+from compute_space.core.auth.platform_grants import PLATFORM_SERVICE_URL
 from compute_space.core.proxy_target import AsgiApp
 from compute_space.core.proxy_target import AsgiReceive
 from compute_space.core.proxy_target import AsgiScope
@@ -40,8 +41,15 @@ async def _app_definitions(scope: AsgiScope, receive: AsgiReceive, send: AsgiSen
     await app_definitions_service_app(scope, receive, send)  # type: ignore[arg-type]
 
 
+async def _platform(scope: AsgiScope, receive: AsgiReceive, send: AsgiSend) -> None:
+    from compute_space.web.routes.api.platform import platform_service_app  # noqa: PLC0415
+
+    await platform_service_app(scope, receive, send)  # type: ignore[arg-type]
+
+
 BUILTIN_SERVICES: tuple[BuiltinService, ...] = (
     BuiltinService(service_url=APP_DEFINITIONS_SERVICE_URL, version="0.1.0", app=_app_definitions),
+    BuiltinService(service_url=PLATFORM_SERVICE_URL, version="0.1.0", app=_platform),
 )
 
 

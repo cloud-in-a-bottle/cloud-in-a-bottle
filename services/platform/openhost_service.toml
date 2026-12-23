@@ -1,0 +1,3 @@
+[service]
+name = "platform"
+description = "See and manage the instance's apps, deploy new ones, and read system information"

@@ -46,6 +46,16 @@ Send your token as `X-OpenHost-Authorization: Bearer <token>`. Like every `X-Ope
 
 Plain `Authorization: Bearer <token>` is deprecated but still accepted. It is only dropped when the router recognises the token, so a mistyped or expired token is forwarded to the app on `public_paths` routes.
 
+## Letting apps manage the instance
+
+Through the [platform service](https://github.com/cloud-in-a-bottle/cloud-in-a-bottle/blob/main/services/platform/openapi.yaml), you can let an app or limited token manage other apps or deploy new ones. The approval page says what each grant allows. Whoever holds one can't use it to go further than that:
+
+- It can't install an app that asks to leave the sandbox, or approve an update that changes an app's settings or permissions.
+- It can only pass on permissions it holds itself.
+- It can only deploy from the repositories its grant covers.
+
+Managing every app includes deleting their data, so prefer limiting a grant to one app, or to the apps the caller deployed.
+
 ## Linked instances
 
 Linking another instance lets apps here call its services. It only works in one direction, so you can link a more exposed instance to a more private one: if the exposed one is compromised, the link gives an attacker no way in.

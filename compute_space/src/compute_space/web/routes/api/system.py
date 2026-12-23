@@ -228,6 +228,10 @@ _LOG_TAIL_BYTES = 256 * 1024
 )
 def compute_space_logs() -> Response[str]:
     """Return the tail (last 256 KiB) of the compute space log file."""
+    return Response(content=read_log_tail(), status_code=200, media_type=MediaType.TEXT)
+
+
+def read_log_tail() -> str:
     log_path = get_log_path()
     if log_path is None:
         raise ServiceUnavailableException(detail="Log file not configured")
@@ -237,7 +241,7 @@ def compute_space_logs() -> Response[str]:
         text = f.read().decode("utf-8", errors="replace")
     if size > _LOG_TAIL_BYTES:
         text = text[text.find("\n") + 1 :]
-    return Response(content=text, status_code=200, media_type=MediaType.TEXT)
+    return text
 
 
 # ─── Health & Security ─────────────────────────────────────────────────────
@@ -331,6 +335,10 @@ def drop_docker_cache() -> Response[DropCacheOk]:
 
 @get("/api/version", guards=[require_owner_auth])
 async def api_version() -> VersionInfo:
+    return await version_info()
+
+
+async def version_info() -> VersionInfo:
     """Return git branch/SHA of the running Cloud in a Bottle checkout.
 
     If Cloud in a Bottle wasn't installed via git, sha/short_sha are empty and dirty is False.

@@ -10,7 +10,7 @@ from litestar.exceptions import ValidationException
 from litestar.response import Template
 
 from compute_space.core.auth.permissions_v2 import get_granted_permissions_v2
-from compute_space.core.auth.platform_grants import accessible_app_id
+from compute_space.core.auth.platform_grants import describe_platform_grant
 from compute_space.core.callers import caller_name
 from compute_space.core.domains import Domain
 from compute_space.core.service_interface.links import enabled_linked_providers
@@ -72,12 +72,10 @@ async def approve_permissions_v2(
         g.grant == grant_parsed and (g.scope == "global" or g.provider_app_id == linked_provider) for g in existing
     )
 
-    opened_app_name = None
-    if (opened_app_id := accessible_app_id(service, grant_parsed)) is not None:
-        opened = db.execute("SELECT name FROM apps WHERE app_id = ?", (opened_app_id,)).fetchone()
-        if opened is None:
-            raise NotFoundException(detail="App not found")
-        opened_app_name = opened["name"]
+    app_names = {r["app_id"]: r["name"] for r in db.execute("SELECT app_id, name FROM apps").fetchall()}
+    platform_description = None
+    if linked is None:
+        platform_description = describe_platform_grant(service, grant_parsed, app_names)
 
     return Template(
         template_name="approve_permissions_v2.html",
@@ -85,7 +83,7 @@ async def approve_permissions_v2(
             "app_id": app,
             "app_name": name,
             "linked": linked,
-            "opened_app_name": opened_app_name,
+            "platform_description": platform_description,
             "service_url": service,
             "grant": grant_parsed,
             "grant_json": grant,
