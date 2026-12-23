@@ -8,6 +8,7 @@ from compute_space.db.connection import init_db
 from compute_space.db.versioned import apply_migrations
 from compute_space.db.versioned import read_version
 from compute_space.db.versioned.registry import REGISTRY
+from compute_space.tests.schema_helpers import drop_additions_since_v21
 
 
 @pytest.mark.parametrize("verified", [0, 1])
@@ -16,15 +17,11 @@ def test_upgrade_drops_only_verification_state_and_is_repeatable(tmp_path: Path,
     path = str(tmp_path / "router.db")
     init_db(path)
     with closing(sqlite3.connect(path)) as db:
-        # v18 and v19's schema is otherwise the current schema without v21's invites and guest_paths. Reconstruct a
+        # v18 and v19's schema is otherwise the current schema without what later migrations add. Reconstruct a
         # main-tracking instance that already ran the now-retired verification gate, with a deployed app and its
         # persisted manifest.
         db.execute("ALTER TABLE apps ADD COLUMN prebuilt_image_verified INTEGER NOT NULL DEFAULT 0")
-        db.execute("DROP INDEX users_one_owner")
-        db.execute("ALTER TABLE users DROP COLUMN role")
-        db.execute("DROP TABLE guest_apps")
-        db.execute("DROP TABLE invites")
-        db.execute("ALTER TABLE apps DROP COLUMN guest_paths")
+        drop_additions_since_v21(db)
         db.execute("UPDATE schema_version SET version = ?", (version,))
         db.execute(
             "INSERT INTO apps (app_id, name, version, local_port, repo_path, repo_url, status, manifest_raw, prebuilt_image_verified) "

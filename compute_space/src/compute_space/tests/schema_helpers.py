@@ -4,6 +4,8 @@ Shared schema comparison helpers for migration tests.
 Used by both the router and provider migration test suites.
 """
 
+import sqlite3
+
 
 def get_schema_snapshot(db):
     """Return a normalised dict describing every table, column, and index."""
@@ -107,3 +109,21 @@ def assert_schemas_equal(fresh_snap, migrated_snap):
         assert f_sql == m_sql, (
             f"Index SQL mismatch for '{idx_name}':\n  fresh:    {fi['sql']}\n  migrated: {mi['sql']}"
         )
+
+
+def drop_additions_since_v21(db: sqlite3.Connection) -> None:
+    """Remove what migrations after v21 add, to turn a current database into the starting point of an old one."""
+    db.execute("DROP INDEX users_one_owner")
+    db.execute("ALTER TABLE users DROP COLUMN role")
+    # Children first, so foreign keys don't get in the way.
+    for table in (
+        "guest_apps",
+        "invites",
+        "token_permissions",
+        "token_services",
+        "scoped_tokens",
+        "linked_providers",
+        "linked_instances",
+    ):
+        db.execute(f"DROP TABLE {table}")
+    db.execute("ALTER TABLE apps DROP COLUMN guest_paths")

@@ -16,6 +16,7 @@ from compute_space.db.versioned import REGISTRY
 from compute_space.db.versioned.migrations.v0013_domains_and_settings import Migration0013DomainsAndSettings
 from compute_space.db.versioned.runner import apply_migrations
 from compute_space.db.versioned.runner import read_version
+from compute_space.tests.schema_helpers import drop_additions_since_v21
 from openhost_system_agent.migrations.versions.v0007_seed_domains_and_scrub import _SCHEMA as _AGENT_SCHEMA
 
 _LATEST_VERSION = max(m.version for m in REGISTRY)
@@ -67,11 +68,7 @@ def test_v12_db_upgrades_to_domains_and_settings(tmp_path: Path) -> None:
     # reconstruction lives in the system agent's seed_pre_consolidation_db.
     db.execute("ALTER TABLE apps ADD COLUMN installed_by TEXT")
     # ...and drop what later migrations have since added.
-    db.execute("DROP INDEX users_one_owner")
-    db.execute("ALTER TABLE users DROP COLUMN role")
-    db.execute("DROP TABLE guest_apps")
-    db.execute("DROP TABLE invites")
-    db.execute("ALTER TABLE apps DROP COLUMN guest_paths")
+    drop_additions_since_v21(db)
     db.execute("INSERT OR REPLACE INTO schema_version (id, version) VALUES (1, 12)")
     db.close()
 
