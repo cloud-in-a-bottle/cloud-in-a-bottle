@@ -5,6 +5,7 @@ import re
 import shutil
 import sqlite3
 import subprocess
+from collections.abc import Callable
 from datetime import UTC
 from datetime import datetime
 from functools import partial
@@ -23,6 +24,7 @@ from litestar import get
 from litestar import post
 from litestar import websocket
 from litestar.di import NamedDependency
+from litestar.exceptions import HTTPException
 from litestar.exceptions import InternalServerException
 from litestar.exceptions import NotAuthorizedException
 from litestar.exceptions import NotFoundException
@@ -349,6 +351,13 @@ async def api_add_app(
     config: NamedDependency[Config],
 ) -> Response[AddAppResponse]:
     """Install an app. Optionally takes a clone_dir from a prior clone_and_get_app_info call."""
+    return Response(content=await install_app(data, config), status_code=200, media_type=MediaType.JSON)
+
+
+async def install_app(
+    data: AddAppRequest, config: Config, check_manifest: Callable[[AppManifest], None] | None = None
+) -> AddAppResponse:
+    """Clone and install an app. ``check_manifest`` can refuse it by raising, before anything is installed."""
     repo_url = data.repo_url.strip()
     app_name: str | None = (data.app_name.strip() or None) if data.app_name else None
     clone_dir: str | None = (data.clone_dir.strip() or None) if data.clone_dir else None
@@ -376,6 +385,12 @@ async def api_add_app(
             manifest = parse_manifest(clone_dir)
         except ValueError as e:
             raise ValidationException(detail=str(e)) from e
+    if check_manifest is not None:
+        try:
+            check_manifest(manifest)
+        except HTTPException:
+            shutil.rmtree(clone_dir, ignore_errors=True)
+            raise
 
     return await run_checkout_operation(
         config.db_path, partial(_finish_app_install, data, config, manifest, clone_dir, repo_url, app_name)
@@ -390,7 +405,7 @@ def _finish_app_install(
     repo_url: str,
     app_name: str | None,
     db: sqlite3.Connection,
-) -> Response[AddAppResponse]:
+) -> AddAppResponse:
     if app_name is None:
         app_name = manifest.name
 
@@ -445,11 +460,7 @@ def _finish_app_install(
         # map to a 400 rather than a 500.
         raise ValidationException(detail=str(e)) from e
 
-    return Response(
-        content=AddAppResponse(ok=True, app_id=app_id, app_name=app_name, status="building"),
-        status_code=200,
-        media_type=MediaType.JSON,
-    )
+    return AddAppResponse(ok=True, app_id=app_id, app_name=app_name, status="building")
 
 
 @get("/api/apps", guards=[require_owner_auth])
@@ -637,7 +648,11 @@ async def app_logs_stream(
     guards=[require_owner_auth],
     raises=[ValidationException, NotFoundException, ConflictException],
 )
-async def stop_app(app_id: FromPath[str], db: NamedDependency[sqlite3.Connection]) -> Response[OkResponse]:
+async def stop_app(app_id: FromPath[str], db: NamedDependency[sqlite3.Connection]) -> OkResponse:
+    return stop_app_by_id(app_id, db)
+
+
+def stop_app_by_id(app_id: str, db: sqlite3.Connection) -> OkResponse:
     app_row = _resolve_app(app_id, db)
     if _is_removing(app_row):
         raise ConflictException(detail="App is being removed")
@@ -653,7 +668,7 @@ async def stop_app(app_id: FromPath[str], db: NamedDependency[sqlite3.Connection
         (app_id,),
     )
     db.commit()
-    return Response(content=OkResponse(ok=True), status_code=200, media_type=MediaType.JSON)
+    return OkResponse(ok=True)
 
 
 def _gate_update_review(
@@ -703,7 +718,7 @@ async def _roll_back_update(repo_path: str, pre_pull_sha: str | None, log_file: 
         append_text_log(log_file, f"WARNING: failed to roll back refused update to {pre_pull_sha}: {e}\n")
 
 
-async def _reload_app_impl(
+async def reload_app_by_id(
     app_id: str,
     update: bool,
     continue_oauth: bool,
@@ -926,7 +941,7 @@ async def reload_app(
     data: ReloadAppRequest = ReloadAppRequest(),  # noqa: B008 — Litestar resolves this at dependency-injection time
 ) -> Response[OkResponse] | Response[UpdateReviewRequiredResponse] | Redirect:
     """User-initiated reload, optionally pulling latest code via ``update``."""
-    return await _reload_app_impl(
+    return await reload_app_by_id(
         app_id,
         update=data.update,
         continue_oauth=False,
@@ -958,7 +973,7 @@ async def reload_app_after_oauth(
         if not row:
             return Redirect(path="/dashboard")
         return Redirect(path=f"/app_detail/{row['name']}")
-    return await _reload_app_impl(
+    return await reload_app_by_id(
         app_id,
         update=True,
         continue_oauth=True,
@@ -980,7 +995,7 @@ async def remove_app(
     db: NamedDependency[sqlite3.Connection],
     config: NamedDependency[Config],
     data: RemoveAppRequest = RemoveAppRequest(),  # noqa: B008 — body is optional; default = remove with keep_data=False
-) -> Response[OkResponse] | Response[RemoveAppAlreadyRemoving]:
+) -> Response[OkResponse | RemoveAppAlreadyRemoving]:
     """Flip the row to ``status='removing'`` and run teardown in a thread.
 
     Returns 202 immediately. The dashboard's /api/apps poll picks up
@@ -988,9 +1003,15 @@ async def remove_app(
     so reloading the page or opening a second tab still shows the
     in-flight state.
     """
-    app_row = _resolve_app(app_id, db)
+    return Response(
+        content=remove_app_by_id(app_id, data.keep_data, db, config), status_code=202, media_type=MediaType.JSON
+    )
 
-    keep_data = data.keep_data
+
+def remove_app_by_id(
+    app_id: str, keep_data: bool, db: sqlite3.Connection, config: Config
+) -> OkResponse | RemoveAppAlreadyRemoving:
+    app_row = _resolve_app(app_id, db)
 
     # Refuse destructive remove on an unhealthy archive: rmtree of an
     # empty mountpoint would leave S3 bytes orphaned while the DB row
@@ -1015,11 +1036,7 @@ async def remove_app(
     db.commit()
 
     if cursor.rowcount == 0:
-        return Response(
-            content=RemoveAppAlreadyRemoving(ok=True, already_removing=True),
-            status_code=202,
-            media_type=MediaType.JSON,
-        )
+        return RemoveAppAlreadyRemoving(ok=True, already_removing=True)
 
     try:
         Thread(
@@ -1038,7 +1055,7 @@ async def remove_app(
         db.commit()
         raise ServiceUnavailableException(detail="Could not start removal worker; try again.") from e
 
-    return Response(content=OkResponse(ok=True), status_code=202, media_type=MediaType.JSON)
+    return OkResponse(ok=True)
 
 
 def _rename_app_storage_dirs(config: Config, old_name: str, new_name: str, archive_dir: str) -> str | None:

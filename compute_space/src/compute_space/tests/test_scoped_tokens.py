@@ -20,8 +20,6 @@ from compute_space.config import Config
 from compute_space.config import provide_config
 from compute_space.core.auth.auth import is_openhost_credential
 from compute_space.core.auth.permissions_v2 import grant_permission_v2
-from compute_space.core.auth.platform_grants import PLATFORM_SERVICE_URL
-from compute_space.core.auth.platform_grants import access_app_grant
 from compute_space.core.auth.scoped_tokens import create_scoped_token
 from compute_space.db import provide_db
 from compute_space.tests.conftest import _make_test_config
@@ -177,7 +175,6 @@ def test_deleting_or_expiring_a_token_ends_its_access(client: TestClient[Litesta
     [
         {"name": "Not Valid"},
         {"services": []},
-        {"services": [{"service_url": PLATFORM_SERVICE_URL, "grants": [access_app_grant(CONSUMER_APP_ID)]}]},
         {"app_ids": ["nonexistent"]},
         {"expiry_hours": 0},
         {"expiry_hours": 1e300},

@@ -50,7 +50,7 @@ CREATE TABLE "apps" (
                 manifest_raw TEXT,
                 created_at TEXT NOT NULL DEFAULT (datetime('now')),
                 updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-            , links TEXT NOT NULL DEFAULT '[]', cpu_cores REAL NOT NULL DEFAULT 0.1, guest_paths TEXT NOT NULL DEFAULT '[]');
+            , links TEXT NOT NULL DEFAULT '[]', cpu_cores REAL NOT NULL DEFAULT 0.1, guest_paths TEXT NOT NULL DEFAULT '[]', deployed_by TEXT);
 CREATE TABLE "archive_backend" (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     backend TEXT NOT NULL DEFAULT 'local' CHECK(backend IN ('disabled', 'local', 's3')),
@@ -119,7 +119,7 @@ CREATE TABLE schema_version (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     version INTEGER NOT NULL
 );
-INSERT INTO "schema_version" VALUES(1,23);
+INSERT INTO "schema_version" VALUES(1,24);
 CREATE TABLE scoped_tokens (
     token_id TEXT PRIMARY KEY,
     name TEXT NOT NULL UNIQUE,

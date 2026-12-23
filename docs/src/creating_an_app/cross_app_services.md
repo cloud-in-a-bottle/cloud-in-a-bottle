@@ -42,6 +42,9 @@ The services that ship with Cloud in a Bottle are specified in the repo's `servi
 |---|---|---|
 | **secrets** | `github.com/imbue-openhost/openhost/services/secrets` | [openapi.yaml](https://github.com/cloud-in-a-bottle/cloud-in-a-bottle/blob/main/services/secrets/openapi.yaml) |
 | **oauth** | `github.com/imbue-openhost/openhost/services/oauth` | [README](https://github.com/cloud-in-a-bottle/cloud-in-a-bottle/blob/main/services/oauth/README.md), [openapi.yaml](https://github.com/cloud-in-a-bottle/cloud-in-a-bottle/blob/main/services/oauth/openapi.yaml) |
+| **platform** | `github.com/cloud-in-a-bottle/cloud-in-a-bottle/services/platform` | [openapi.yaml](https://github.com/cloud-in-a-bottle/cloud-in-a-bottle/blob/main/services/platform/openapi.yaml) |
+
+The **platform** service lets an app or limited token see and manage the instance's apps, deploy new ones, and read system information, within the grants you approve.
 
 ### Provider apps
 

@@ -127,3 +127,4 @@ def drop_additions_since_v21(db: sqlite3.Connection) -> None:
     ):
         db.execute(f"DROP TABLE {table}")
     db.execute("ALTER TABLE apps DROP COLUMN guest_paths")
+    db.execute("ALTER TABLE apps DROP COLUMN deployed_by")

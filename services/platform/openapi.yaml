@@ -1,0 +1,207 @@
+openapi: 3.0.3
+info:
+  title: Cloud in a Bottle Platform Service
+  version: 0.1.0
+  description: |
+    See and manage the instance's apps, deploy new ones, and read system information.
+
+    **Service URL:** `github.com/cloud-in-a-bottle/cloud-in-a-bottle/services/platform`
+
+    The router provides this service itself. Apps and limited API tokens call it like any other service, and the
+    owner approves their grants in the same way.
+
+    **Grants**
+
+    | Grant | Allows |
+    |---|---|
+    | `{"capability": "read_apps", "target": T}` | Status and logs of the target apps |
+    | `{"capability": "manage_apps", "target": T}` | Stop, reload, update and remove the target apps, and everything `read_apps` allows |
+    | `{"capability": "deploy", "repo_url_prefix": P}` | Install apps from repositories at or under the URL `P`, or from any if it is empty |
+    | `{"capability": "read_system"}` | Version, storage, open ports and the router's logs |
+    | `{"capability": "access_app", "app_id": A}` | Use the app `A` at its own address as the owner. This isn't used by the endpoints here |
+
+    A target `T` is `"all"`, `"own"` (the apps the caller deployed) or an app's id. A grant with any other shape allows
+    nothing.
+
+    Without the grant it needs, a call gets a 403 `permission_required` with the narrowest grant that would allow it.
+    An app that doesn't exist gives the same answer as one out of reach, unless the caller can see every app.
+
+    **Limits on deploying**
+
+    - `repo_url` must be a plain `https://` URL, optionally with an `@ref`. GitHub repositories are cloned with the
+      owner's GitHub access if they need it, so a prefix that covers private repositories allows deploying those.
+    - Only the owner can install an app that asks for Linux capabilities, devices, host networking or access to all
+      app data.
+    - A new app can't use the name of an app whose data was kept.
+    - A new app only gets grants that its caller lists and holds itself. It keeps them if the caller is later removed.
+    - An update that changes an app's settings or permissions needs the owner's approval.
+
+paths:
+  /apps:
+    get:
+      summary: List the apps the caller can see
+      responses:
+        "200":
+          description: The apps, sorted by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [apps]
+                properties:
+                  apps:
+                    type: array
+                    items: {$ref: "#/components/schemas/App"}
+        "403": {$ref: "#/components/responses/PermissionRequired"}
+    post:
+      summary: Deploy an app
+      description: Returns once the app is installed. It then builds and starts in the background.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [repo_url]
+              properties:
+                repo_url: {type: string, example: "https://github.com/acme/tool@v1.2.0"}
+                app_name:
+                  type: string
+                  description: Defaults to the name in the app's manifest.
+                grants:
+                  type: array
+                  description: Grants to pass on to the app. The caller must hold each one.
+                  items:
+                    type: object
+                    required: [service_url, grant]
+                    properties:
+                      service_url: {type: string}
+                      grant: {description: A string or JSON object, as defined by the service.}
+      responses:
+        "200":
+          description: Installed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [app_id, name, status]
+                properties:
+                  app_id: {type: string}
+                  name: {type: string}
+                  status: {type: string}
+        "400": {description: The URL or name can't be used, or the repository couldn't be cloned.}
+        "403":
+          description: |
+            `permission_required`, or with `extra.code` set to `elevated_app` (only the owner can install this app) or
+            `grant_not_held` (the caller doesn't hold a grant it listed).
+        "409": {description: There is already data under that name, or the owner needs to connect GitHub first.}
+
+  /apps/{app_id}:
+    parameters: [{$ref: "#/components/parameters/AppId"}]
+    get:
+      summary: Get one app
+      responses:
+        "200":
+          description: The app.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/App"}
+        "403": {$ref: "#/components/responses/PermissionRequired"}
+
+  /apps/{app_id}/logs:
+    parameters: [{$ref: "#/components/parameters/AppId"}]
+    get:
+      summary: Get an app's build and container logs
+      responses:
+        "200": {description: The logs., content: {text/plain: {schema: {type: string}}}}
+        "403": {$ref: "#/components/responses/PermissionRequired"}
+
+  /apps/{app_id}/stop:
+    parameters: [{$ref: "#/components/parameters/AppId"}]
+    post:
+      summary: Stop an app
+      responses:
+        "200": {description: Stopped.}
+        "403": {$ref: "#/components/responses/PermissionRequired"}
+        "409": {description: The app is being removed.}
+
+  /apps/{app_id}/reload:
+    parameters: [{$ref: "#/components/parameters/AppId"}]
+    post:
+      summary: Restart an app, or start a stopped one
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                update: {type: boolean, default: false, description: Pull the latest version first.}
+      responses:
+        "200": {description: Reloading in the background. Poll the app for its status and any error.}
+        "403": {$ref: "#/components/responses/PermissionRequired"}
+        "409":
+          description: |
+            The app is already reloading or being removed, or the owner has to act first. `extra.code` is
+            `update_review_required` if the update needs their approval.
+
+  /apps/{app_id}/remove:
+    parameters: [{$ref: "#/components/parameters/AppId"}]
+    post:
+      summary: Remove an app
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [keep_data]
+              properties:
+                keep_data: {type: boolean, description: Whether to keep the app's data. False deletes it.}
+      responses:
+        "202": {description: Being removed in the background.}
+        "403": {$ref: "#/components/responses/PermissionRequired"}
+
+  /system:
+    get:
+      summary: Get the instance's version, storage use and open ports
+      responses:
+        "200": {description: System information.}
+        "403": {$ref: "#/components/responses/PermissionRequired"}
+
+  /system/logs:
+    get:
+      summary: Get the end of the router's log
+      responses:
+        "200": {description: The log., content: {text/plain: {schema: {type: string}}}}
+        "403": {$ref: "#/components/responses/PermissionRequired"}
+
+components:
+  parameters:
+    AppId: {name: app_id, in: path, required: true, schema: {type: string}}
+  responses:
+    PermissionRequired:
+      description: The caller lacks a grant. The router adds a `grant_url` where the owner can approve it.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error: {type: string, enum: [permission_required]}
+              required_grant:
+                type: object
+                properties:
+                  grant: {type: object}
+                  scope: {type: string, enum: [global]}
+                  grant_url: {type: string}
+  schemas:
+    App:
+      type: object
+      required: [app_id, name, version, status, error, own]
+      properties:
+        app_id: {type: string}
+        name: {type: string}
+        version: {type: string}
+        status: {type: string}
+        error: {type: string, nullable: true}
+        own: {type: boolean, description: Whether the caller deployed it.}
