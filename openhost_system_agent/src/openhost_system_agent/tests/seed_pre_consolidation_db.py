@@ -7,6 +7,7 @@ import sqlite3
 import sys
 
 from compute_space.db.schema import schema_path
+from compute_space.tests.schema_helpers import drop_additions_since_v21
 
 
 def main(db_path: str) -> None:
@@ -21,11 +22,7 @@ def main(db_path: str) -> None:
         # column-dropping migration.
         conn.execute("ALTER TABLE apps ADD COLUMN installed_by TEXT")
         # ...and drop what later migrations have since added.
-        conn.execute("DROP INDEX users_one_owner")
-        conn.execute("ALTER TABLE users DROP COLUMN role")
-        conn.execute("DROP TABLE guest_apps")
-        conn.execute("DROP TABLE invites")
-        conn.execute("ALTER TABLE apps DROP COLUMN guest_paths")
+        drop_additions_since_v21(conn)
         conn.execute("INSERT OR REPLACE INTO schema_version (id, version) VALUES (1, 12)")
         conn.commit()
     finally:

@@ -18,10 +18,12 @@ from litestar.exceptions import ValidationException
 from litestar.params import Body
 from litestar.params import FromQuery
 
-from compute_space.core.apps import find_app_by_name
+from compute_space.core.auth.permissions_v2 import WireGrant
 from compute_space.core.auth.permissions_v2 import get_all_permissions_v2
 from compute_space.core.auth.permissions_v2 import grant_permission_v2
 from compute_space.core.auth.permissions_v2 import revoke_permission_v2
+from compute_space.core.callers import find_caller_id_by_name
+from compute_space.core.service_interface.links import enabled_linked_providers
 from compute_space.web.auth.auth import require_app_auth
 from compute_space.web.auth.auth import require_owner_auth
 from compute_space.web.auth.auth import verify_app_auth
@@ -56,6 +58,28 @@ def grant_global_scoped(
         grant_payload=grant_payload,
         scope="global",
     )
+    return Response(content={"ok": True})
+
+
+@attr.s(auto_attribs=True, frozen=True)
+class GrantLinkedRequest:
+    app_id: str
+    service_url: str
+    grant: WireGrant
+    provider_app_id: str
+
+
+@post(
+    "/api/permissions/v2/grant_linked",
+    guards=[require_owner_auth],
+    status_code=200,
+    raises=[ValidationException],
+)
+async def grant_linked(data: GrantLinkedRequest, db: NamedDependency[sqlite3.Connection]) -> Response[dict[str, Any]]:
+    """Grant an app a permission for one linked provider only (owner-authed)."""
+    if data.provider_app_id not in {p.provider_id for p in enabled_linked_providers(data.service_url, db)}:
+        raise ValidationException(detail="No such linked provider")
+    grant_permission_v2(data.app_id, data.service_url, data.grant, scope="app", provider_app_id=data.provider_app_id)
     return Response(content={"ok": True})
 
 
@@ -124,10 +148,9 @@ def grant_app_scoped(
     consumer_app_name = data.get("consumer_app_name")
     consumer_app_id: str | None
     if consumer_app_name:
-        consumer_app = find_app_by_name(consumer_app_name)
-        if consumer_app is None:
+        consumer_app_id = find_caller_id_by_name(consumer_app_name, db)
+        if consumer_app_id is None:
             raise NotFoundException(detail=f"No app named '{consumer_app_name}'")
-        consumer_app_id = consumer_app.app_id
     else:
         consumer_app_id = data.get("consumer_app_id")
 
@@ -159,6 +182,7 @@ api_permissions_v2_routes = Router(
     route_handlers=[
         list_permissions_v2,
         grant_global_scoped,
+        grant_linked,
         revoke_v2,
         grant_app_scoped,
     ],

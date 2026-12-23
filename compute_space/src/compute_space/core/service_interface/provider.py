@@ -21,6 +21,8 @@ class ServiceProvider:
     endpoint: str
     status: str
     is_default: bool
+    # The name of the linked instance that runs it, or None if it's local.
+    linked_instance: str | None = None
 
 
 @attr.s(auto_attribs=True, frozen=True)

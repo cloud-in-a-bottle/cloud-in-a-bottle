@@ -58,7 +58,9 @@ from compute_space.web.routes.api.discovery import discovery_routes
 from compute_space.web.routes.api.domains import api_domains_routes
 from compute_space.web.routes.api.identity import identity_routes
 from compute_space.web.routes.api.invites import api_invites_routes
+from compute_space.web.routes.api.links import api_links_routes
 from compute_space.web.routes.api.permissions_v2 import api_permissions_v2_routes
+from compute_space.web.routes.api.scoped_tokens import api_scoped_tokens_routes
 from compute_space.web.routes.api.services_v2 import api_services_v2_routes
 from compute_space.web.routes.api.settings import api_settings_routes
 from compute_space.web.routes.api.system import system_routes
@@ -266,7 +268,9 @@ def create_app(config: Config, dns_provider: InternalDnsProvider, mdns_responder
             api_domains_routes,
             api_invites_routes,
             discovery_routes,
+            api_links_routes,
             api_permissions_v2_routes,
+            api_scoped_tokens_routes,
             api_services_v2_routes,
             api_settings_routes,
             api_theme_routes,

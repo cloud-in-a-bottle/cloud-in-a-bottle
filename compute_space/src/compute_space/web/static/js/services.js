@@ -31,6 +31,8 @@ function renderServices(providers) {
   var el = document.getElementById('services-status');
   if (!el) return;
 
+  // A linked instance's provider is only used when nothing here provides the service, so it can't be picked.
+  providers = providers.filter(function(p) { return !p.linked_instance; });
   var byService = groupProviders(providers);
   var defaultByService = {};
   providers.forEach(function(p) {

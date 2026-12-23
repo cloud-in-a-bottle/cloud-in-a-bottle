@@ -10,6 +10,7 @@ from datetime import timedelta
 import attr
 import bcrypt
 
+from compute_space.core.auth.scoped_tokens import find_scoped_token
 from compute_space.db import get_db
 
 SESSION_TTL_SECONDS = 28 * 24 * 60 * 60  # four weeks
@@ -95,6 +96,13 @@ class AuthenticatedApp(AuthenticatedAccessor):
     app_id: str
 
 
+@attr.s(auto_attribs=True, frozen=True)
+class AuthenticatedScopedToken(AuthenticatedAccessor):
+    """An API token limited to chosen services. Not an owner."""
+
+    token_id: str
+
+
 def _hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -177,10 +185,16 @@ def validate_app_token(token: str, db: sqlite3.Connection) -> AuthenticatedApp |
     return None
 
 
+def validate_scoped_token(token: str, db: sqlite3.Connection) -> AuthenticatedScopedToken | None:
+    token_id = find_scoped_token(token, db)
+    return AuthenticatedScopedToken(token_id) if token_id is not None else None
+
+
 def is_openhost_credential(token: str, db: sqlite3.Connection) -> bool:
-    """True iff ``token`` is an API, app, or session token this router would accept."""
+    """True iff ``token`` is an API, scoped, app, or session token this router would accept."""
     return (
         validate_api_token(token, db) is not None
+        or validate_scoped_token(token, db) is not None
         or validate_app_token(token, db) is not None
         or validate_session_token(token, db) is not None
     )

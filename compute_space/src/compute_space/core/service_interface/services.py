@@ -6,6 +6,7 @@ from compute_space.core.app_id import ROUTER_APP_ID
 from compute_space.core.manifest import AppManifest
 from compute_space.core.manifest import parse_manifest_from_string
 from compute_space.core.service_interface import builtin_services
+from compute_space.core.service_interface.links import linked_providers
 from compute_space.core.service_interface.provider import ServiceProvider
 from compute_space.db.connection import make_atomic_with_savepoint
 
@@ -42,7 +43,20 @@ def register_services_provided_by_app(app_id: str, manifest: AppManifest, db: sq
 
 
 def list_all_service_providers(db: sqlite3.Connection, service_url: str | None = None) -> list[ServiceProvider]:
-    """Every provider of every service, builtins included — or of one service, if named."""
+    """Every provider of every service, builtins and enabled linked ones included, or of one service, if named."""
+    local = list_local_service_providers(db, service_url)
+    linked = [p for p in linked_providers(db) if p.enabled and service_url in (None, p.remote.service_url)]
+    served = {p.service_url for p in local}
+    providers = list(local)
+    for p in linked:
+        # A linked provider is only a default if nothing local provides the service.
+        providers.append(p.as_provider(is_default=p.remote.service_url not in served))
+        served.add(p.remote.service_url)
+    return providers
+
+
+def list_local_service_providers(db: sqlite3.Connection, service_url: str | None = None) -> list[ServiceProvider]:
+    """The providers on this instance: apps and builtins."""
     all_rows = db.execute(
         """SELECT sp.service_url, sp.app_id, a.name AS app_name, sp.service_version, sp.endpoint, a.status
            FROM service_providers_v2 sp

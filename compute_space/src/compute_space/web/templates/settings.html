@@ -217,8 +217,8 @@
 <section class="section">
   {% call section_head("API tokens") %}{% endcall %}
   <div class="panel">
-    <p class="desc">Bearer tokens for programmatic access (e.g. AI agents). Each token grants
-      owner-level access until it expires.</p>
+    <p class="desc">Bearer tokens for programmatic access (e.g. AI agents). A full access token can do anything you
+      can. A limited token can only use the services and apps you choose for it.</p>
 
     <div class="field-row field-row--add">
       {% call field("Name", "token-name") %}
@@ -227,12 +227,30 @@
       {% call field("Expires in (hours)", "token-expiry") %}
         <input type="number" id="token-expiry" value="8" min="0.1" step="any" disabled>
       {% endcall %}
+      {% call field("Access", "token-access") %}
+        <select id="token-access" onchange="document.getElementById('token-scope').hidden = this.value !== 'limited';">
+          <option value="full">Full access</option>
+          <option value="limited">Limited</option>
+        </select>
+      {% endcall %}
       <label class="field field--check">
         <input type="checkbox" id="token-no-expiry" checked
                onchange="document.getElementById('token-expiry').disabled = this.checked;">
         <span>Never expires</span>
       </label>
       {{ button("Create token", variant="primary", onclick="createToken()") }}
+    </div>
+
+    <div id="token-scope" hidden>
+      <div id="token-services"></div>
+      <fieldset class="check-list">
+        <legend class="hint">Apps to open as you (full access to everything in the app)</legend>
+        {% for app in all_apps %}
+        <label><input type="checkbox" name="token-app" value="{{ app.app_id }}"> {{ app.name }}</label>
+        {% else %}
+        <span class="muted">No apps are installed.</span>
+        {% endfor %}
+      </fieldset>
     </div>
 
     {% call notice(tone="ok", id="token-created", hidden=true, tag="div") %}
@@ -246,7 +264,7 @@
     <div class="table-scroll" id="tokens-table-wrap" hidden>
       <table>
         <thead><tr>
-          <th>Name</th><th>Created</th><th>Expires</th><th class="col-actions">Actions</th>
+          <th>Name</th><th>Access</th><th>Created</th><th>Expires</th><th class="col-actions">Actions</th>
         </tr></thead>
         <tbody id="tokens-body"></tbody>
       </table>
@@ -333,6 +351,31 @@
 </section>
 
 <section class="section">
+  {% call section_head("Linked instances") %}{% endcall %}
+  <div class="panel">
+    <p class="desc">Let apps here call services on another of your Cloud in a Bottle instances. This only works in
+      one direction: the other instance gets no access to this one. On the other instance, create a limited API token
+      for the services you want to share, then add it here.</p>
+
+    <div class="field-row field-row--add">
+      {% call field("Name", "link-name") %}
+        <input type="text" id="link-name" placeholder="public">
+      {% endcall %}
+      {% call field("Address", "link-url") %}
+        <input type="url" id="link-url" placeholder="https://example.com">
+      {% endcall %}
+      {% call field("Limited API token", "link-token") %}
+        <input type="password" id="link-token" autocomplete="off">
+      {% endcall %}
+      {{ button("Link instance", variant="primary", id="link-btn", onclick="createLink()") }}
+    </div>
+    {{ notice(id="link-msg", hidden=true) }}
+    <div id="links"></div>
+    {{ empty("No linked instances.", id="no-links", hidden=true) }}
+  </div>
+</section>
+
+<section class="section">
   {% call section_head("Maintenance") %}{% endcall %}
   <div class="panel">
     <div class="field">
@@ -378,4 +421,5 @@
 <script src="{{ static_url('js/settings.js') }}"></script>
 <script src="{{ static_url('js/theme.js') }}"></script>
 <script src="{{ static_url('js/services.js') }}"></script>
+<script src="{{ static_url('js/links.js') }}"></script>
 {% endblock %}

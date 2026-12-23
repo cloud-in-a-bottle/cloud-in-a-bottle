@@ -14,6 +14,7 @@ from urllib.parse import urlencode
 from compute_space.core.app_id import ROUTER_APP_ID
 from compute_space.core.app_id import ROUTER_APP_NAME
 from compute_space.core.auth.permissions_v2 import get_granted_permissions_v2
+from compute_space.core.callers import caller_name
 from compute_space.core.domains import Domain
 from compute_space.core.domains import host_with_request_port
 from compute_space.core.domains import primary_domain_or_none
@@ -43,15 +44,13 @@ def router_consumer_headers(permissions: Permissions) -> list[tuple[str, str]]:
     return consumer_headers(ROUTER_APP_ID, ROUTER_APP_NAME, permissions)
 
 
-def app_consumer_headers(
+def caller_headers(
     consumer_app_id: str, service_url: str, provider_app_id: str, db: sqlite3.Connection
 ) -> list[tuple[str, str]]:
-    """The headers for a consumer app's call, with its grants filtered to this provider."""
-    row = db.execute("SELECT name FROM apps WHERE app_id = ?", (consumer_app_id,)).fetchone()
-    assert row is not None
-    return consumer_headers(
-        consumer_app_id, row["name"], grants_for_provider(consumer_app_id, service_url, provider_app_id)
-    )
+    """The headers for an app's or scoped token's call, with its grants filtered to this provider."""
+    name = caller_name(consumer_app_id, db)
+    assert name is not None
+    return consumer_headers(consumer_app_id, name, grants_for_provider(consumer_app_id, service_url, provider_app_id))
 
 
 def grants_for_provider(consumer_app_id: str, service_url: str, provider_app_id: str) -> Permissions:
@@ -67,9 +66,16 @@ def grants_for_provider(consumer_app_id: str, service_url: str, provider_app_id:
 
 
 def approve_grant_url(
-    consumer_app_id: str, service_url: str, grant: Any, db: sqlite3.Connection, browsing_netloc: str | None = None
+    consumer_app_id: str,
+    service_url: str,
+    grant: Any,
+    db: sqlite3.Connection,
+    browsing_netloc: str | None = None,
+    linked_provider_id: str | None = None,
 ) -> str:
     """The owner-facing page (on the router) for approving a grant a provider asked for.
+
+    With ``linked_provider_id`` the grant is for that linked provider only.
 
     Built on the domain the owner is actually browsing — ``browsing_netloc`` is the consumer
     app's ``Origin`` authority on a browser-driven call — so it stays on their domain rather
@@ -79,7 +85,10 @@ def approve_grant_url(
     """
     # urlencode each value: service_url contains "/" and ":", grant is JSON with "{", "}", ","
     # and '"' — all of which break query-string parsing if interpolated raw.
-    query = urlencode({"app": consumer_app_id, "service": service_url, "grant": json.dumps(grant, sort_keys=True)})
+    params = {"app": consumer_app_id, "service": service_url, "grant": json.dumps(grant, sort_keys=True)}
+    if linked_provider_id is not None:
+        params["linked_provider"] = linked_provider_id
+    query = urlencode(params)
     approve_path = f"/approve-permissions-v2?{query}"
     matched = Domain.match(db, browsing_netloc) if browsing_netloc else None
     if matched is not None:
