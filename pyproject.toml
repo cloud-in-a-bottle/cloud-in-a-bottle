@@ -127,6 +127,9 @@ exclude-newer = "7 days"
 
 [tool.pixi.dependencies]
 python = "3.12.*"
+# The 3.5 LTS line (supported to 2030): 3.6 is past its end of life, and conda-forge's python 3.12 requires
+# openssl < 4, so 4.x can't be used yet.
+openssl = ">=3.5.10,<3.6"
 caddy = ">=2.11.9"
 litestar = ">=2.23.0,<3"
 # Verifies the signatures of apps' prebuilt images (core/prebuilt_image.py). Our images are signed with cosign 3's
@@ -141,17 +144,19 @@ cosign = "~=3.1"
 #
 # CoreDNS installed through Github, as conda-forge does not support ARM
 [tool.pixi.target.linux-64.dependencies]
-podman = "~=5.8"
-# Held below 1.31: conda-forge crun has no systemd support, and from 1.31 it refuses to run a rootless container
-# with limits it cannot put in a cgroup (older versions ran it with the limits silently dropped).
-crun = ">=1.30.1,<1.31"
+# conda-forge's podman builds link libsystemd, so rootless podman defaults to the systemd cgroup manager, which
+# conda-forge's crun doesn't support. Hosts and CI pin cgroupfs in ~/.config/containers/containers.conf (see
+# ansible/tasks/containers.yml).
+podman = ">=5.8.9,<6"
+crun = ">=1.31"
 
 # aarch64 gets podman + crun from conda-forge.
 [tool.pixi.target.linux-aarch64.dependencies]
-podman = "~=5.8"
-# Held below 1.31: conda-forge crun has no systemd support, and from 1.31 it refuses to run a rootless container
-# with limits it cannot put in a cgroup (older versions ran it with the limits silently dropped).
-crun = ">=1.30.1,<1.31"
+# conda-forge's podman builds link libsystemd, so rootless podman defaults to the systemd cgroup manager, which
+# conda-forge's crun doesn't support. Hosts and CI pin cgroupfs in ~/.config/containers/containers.conf (see
+# ansible/tasks/containers.yml).
+podman = ">=5.8.9,<6"
+crun = ">=1.31"
 
 # system-requirements only apply on the matching platform; on osx-arm64
 # they're ignored.  Linux runtime needs kernel >= 6.8 (idmapped mounts +

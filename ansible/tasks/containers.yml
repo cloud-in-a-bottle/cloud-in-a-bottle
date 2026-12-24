@@ -154,15 +154,26 @@
     group: host
     mode: "0755"
 
-# Point host.containers.internal at the dummy interface IP so pasta containers can reach host services.  Written at
-# the user level because conda-forge containers-common's containers.conf at $PIXI_PREFIX/share wins the merge over
-# /etc.  ~/.config/containers/containers.conf is last in the lookup chain.
+# Written at the user level because conda-forge containers-common's containers.conf at $PIXI_PREFIX/share wins the
+# merge over /etc.  ~/.config/containers/containers.conf is last in the lookup chain.
+#
+# host_containers_internal_ip points host.containers.internal at the dummy interface IP so pasta containers can reach
+# host services.
+#
+# cgroup_manager = "cgroupfs": podman builds that link libsystemd (conda-forge's, from 5.8.3 build 2 on) default
+# rootless podman to the systemd cgroup manager, but conda-forge's crun has no systemd support and fails every
+# container with "crun: systemd not supported".  cgroupfs is what older builds already used: app containers' cgroups
+# sit under libpod_parent and their --memory/--cpus limits are enforced.  Keep in sync with the latest system-agent
+# migration that writes this file (openhost_system_agent/migrations/versions/v0016_podman_cgroupfs.py).
 - name: Configure host user podman containers.conf
   copy:
     content: |
       # Managed by Cloud in a Bottle; do not edit by hand.
       [containers]
       host_containers_internal_ip = "10.200.0.1"
+
+      [engine]
+      cgroup_manager = "cgroupfs"
     dest: /home/host/.config/containers/containers.conf
     owner: host
     group: host

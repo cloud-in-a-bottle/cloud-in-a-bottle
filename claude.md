@@ -50,6 +50,8 @@ when a warning genuinely can't be fixed at the source, suppress it as narrowly a
 use `pixi` for all python work in this repo.  the `dev` environment
 (`pixi install -e dev`) gives you the full test/lint stack.
 
+on linux, `--run-containers` needs the host setup from `ansible/tasks/containers.yml` (or the `test-containers` job in `.github/workflows/ci.yml`), in particular its `~/.config/containers/containers.conf`: conda-forge's podman defaults to the systemd cgroup manager, which conda-forge's crun doesn't support, so the file pins `cgroup_manager = "cgroupfs"`.
+
 on mac, the `coredns` and `podman` conda packages are linux-only and
 won't install via pixi.  the default test suite skips both via pytest
 markers, so this is only relevant if you want to run `--run-tls` or
