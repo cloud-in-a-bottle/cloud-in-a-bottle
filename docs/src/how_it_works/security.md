@@ -14,6 +14,8 @@ By default a container gets:
 - **One port, on loopback.** The container's HTTP port is published to `127.0.0.1` on the host, so nothing reaches an app except through the router.
 - **A resolver pointed at the instance's own DNS view**, which is what lets an app reach a sibling app at its public URL and get normal routing and auth applied on the way in.
 
+A host firewall backs this up. Inbound traffic is dropped unless it is for the instance's own services (SSH, DNS, HTTP and HTTPS), a port an app declared in `[[ports]]`, or UDP from the local network (multicast, broadcast, and private addresses), which device discovery uses. So an app sharing the host's network (`network_host`) can't expose a TCP listener to the network, or a UDP one to the internet, by listening on all interfaces.
+
 Apps can request additional capabilities/permissions that significantly elevate the access they have to your instance. These are documented in [the manifest spec](../creating_an_app/manifest_spec.md); it is your choice if you are comfortable installing apps requesting elevated permissions.
 
 Apps intentionally cannot communicate directly with other apps - any app-to-app communications need to be permissioned and go through the [Service Interface](../creating_an_app/cross_app_services.md).

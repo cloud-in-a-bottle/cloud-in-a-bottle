@@ -50,6 +50,7 @@ from compute_space.core.git_ops import inject_github_token_in_url
 from compute_space.core.git_ops import is_github_repo_url
 from compute_space.core.git_ops import is_ssh_url
 from compute_space.core.git_ops import parse_repo_url
+from compute_space.core.host_firewall import sync_host_firewall
 from compute_space.core.logging import logger
 from compute_space.core.manifest import AppLink
 from compute_space.core.manifest import AppManifest
@@ -583,6 +584,7 @@ def run_app_image(
             )
         register_services_provided_by_app(app_id, manifest, db)
         port_mappings = _load_port_mappings_from_db(app_id, db)
+        sync_host_firewall(db, config)
 
         _mark_app_starting(db, app_id)
 
@@ -1299,6 +1301,7 @@ def remove_app_background(app_id: str, keep_data: bool, config: Config) -> None:
 
         db.execute("DELETE FROM apps WHERE app_id = ?", (app_id,))
         db.commit()
+        sync_host_firewall(db, config)
         logger.info("Removed app {} (keep_data={})", app_name, keep_data)
     except Exception:
         logger.exception("remove_app_background failed for {}", app_id)

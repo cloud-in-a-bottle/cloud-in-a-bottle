@@ -13,6 +13,7 @@ from compute_space.core.containers import image_exists
 from compute_space.core.containers import is_container_running
 from compute_space.core.default_apps import deploy_default_apps
 from compute_space.core.domains import PRIMARY_DOMAIN_RESTART_MARKER
+from compute_space.core.host_firewall import sync_host_firewall
 from compute_space.core.logging import logger
 from compute_space.db.connection import open_db
 
@@ -39,6 +40,7 @@ def check_app_status(config: Config) -> None:
     apps_to_recover: list[tuple[str, bool]] = []
     promoted_apps_to_recover: list[tuple[str, bool]] = []
     try:
+        sync_host_firewall(db, config)
         rows = db.execute("SELECT * FROM apps WHERE status IN ('running', 'starting', 'building')").fetchall()
         for row in rows:
             alive = bool(row["container_id"]) and is_container_running(row["container_id"])

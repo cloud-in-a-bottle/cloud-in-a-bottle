@@ -44,6 +44,7 @@ sqlite = ["main"]
 | `command` | string | no | - | Override container CMD |
 | `capabilities` | string[] | no | `[]` | **Additional** Linux capabilities to grant inside the container, on top of the Docker-default baseline (CHOWN, DAC_OVERRIDE, FOWNER, FSETID, KILL, NET_BIND_SERVICE, SETFCAP, SETGID, SETPCAP, SETUID, SYS_CHROOT, NET_RAW, MKNOD, AUDIT_WRITE) that every container receives automatically. Restricted to a rootless-safe allowlist (see `compute_space.core.manifest.SAFE_CAPABILITIES`); disallowed entries like `"SYS_ADMIN"` are rejected at parse time. Accepts names with or without the `CAP_` prefix. |
 | `devices` | string[] | no | `[]` | Host devices to pass through (e.g., `"/dev/net/tun"`). Restricted to a rootless-safe allowlist (see `compute_space.core.manifest.SAFE_DEVICE_PATHS`); disallowed paths like `/dev/mem`, `/dev/kvm`, or raw block devices are rejected at parse time. |
+| `network_host` | boolean | no | `false` | Share the host's network instead of an isolated container network, for apps that need the local network itself, eg discovering devices over mDNS/SSDP (Home Assistant) or routing VPN traffic. This disables network isolation: the app can connect to any port on the host, including other apps'. Serve HTTP on `BOTTLE_LOCAL_PORT`, bound to `127.0.0.1`. The host firewall keeps the app's other listeners off the network, except UDP from the local network, which discovery needs. |
 
 ### `[[ports]]` (optional, repeatable)
 
