@@ -21,6 +21,8 @@
       # but podman searches /etc and ~/.config at runtime, so without this image builds fail with
       # "no policy.json file found".  Upstream calls the package "containers-common".
       - golang-github-containers-common
+      # `nft`, called by the egress OCI hook (compute_space/core/egress/oci_hook.py).
+      - nftables
     state: present
     update_cache: yes
 
@@ -154,16 +156,54 @@
     group: host
     mode: "0755"
 
-# Point host.containers.internal at the dummy interface IP so pasta containers can reach host services.  Written at
-# the user level because conda-forge containers-common's containers.conf at $PIXI_PREFIX/share wins the merge over
-# /etc.  ~/.config/containers/containers.conf is last in the lookup chain.
+# Point host.containers.internal at the dummy interface IP so pasta containers can reach host services, and list the
+# hook directory below so podman runs the egress hook.  Written at the user level because conda-forge
+# containers-common's containers.conf at $PIXI_PREFIX/share wins the merge over /etc.
+# ~/.config/containers/containers.conf is last in the lookup chain.  Kept byte-identical with system migration v0016.
 - name: Configure host user podman containers.conf
   copy:
     content: |
       # Managed by Cloud in a Bottle; do not edit by hand.
       [containers]
       host_containers_internal_ip = "10.200.0.1"
+
+      [engine]
+      # Replaces podman's default list, so the pixi environment's own hook directory is kept alongside ours.
+      hooks_dir = [
+        "/home/host/openhost/.pixi/envs/default/share/containers/oci/hooks.d",
+        "/home/host/.config/containers/oci/hooks.d",
+      ]
     dest: /home/host/.config/containers/containers.conf
+    owner: host
+    group: host
+    mode: "0644"
+
+- name: Ensure host user OCI hook dir exists
+  file:
+    path: "{{ item }}"
+    state: directory
+    owner: host
+    group: host
+    mode: "0755"
+  loop:
+    - /home/host/.config/containers/oci
+    - /home/host/.config/containers/oci/hooks.d
+
+# Runs compute_space/core/egress/oci_hook.py on every start of an annotated app container, which installs that
+# container's egress firewall.  Kept byte-identical with system migration v0016.
+- name: Configure the app egress OCI hook
+  copy:
+    content: |
+      {
+        "version": "1.0.0",
+        "hook": {
+          "path": "/usr/bin/python3",
+          "args": ["python3", "-I", "/home/host/openhost/compute_space/src/compute_space/core/egress/oci_hook.py"]
+        },
+        "when": {"annotations": {"^org\\.cloudinabottle\\.egress$": ".+"}},
+        "stages": ["createRuntime"]
+      }
+    dest: /home/host/.config/containers/oci/hooks.d/cib-egress.json
     owner: host
     group: host
     mode: "0644"
