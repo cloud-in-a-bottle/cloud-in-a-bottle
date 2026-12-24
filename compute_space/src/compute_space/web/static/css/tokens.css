@@ -40,6 +40,13 @@
   --fg-status-warning: #7e5f2e;
   --fg-status-info: #375a66;
 
+  /* indicator: small status marks such as the app list's dots. The fg/status colours are chosen to read as
+     text, which makes them dark enough that a few pixels of green and amber look alike; these are the same
+     statuses at a saturation that tells apart at a glance. Never for text. */
+  --indicator-negative: #d64545;
+  --indicator-positive: #2f9e44;
+  --indicator-warning: #e8a317;
+
   /* interactive. Hover and active are overlays: apply them as
      background-image: linear-gradient(var(--interactive-hover), var(--interactive-hover));
      so they darken any fill without a separate hover color per component. */
