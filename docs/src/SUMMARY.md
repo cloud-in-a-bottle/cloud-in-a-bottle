@@ -8,8 +8,10 @@
 - [Deploying on a cloud instance](setup/cloud_instance.md)
 - [Deploying on a dedicated home server](setup/dedicated_homeserver.md)
 - [Deploying on a shared home machine](setup/shared_homeserver.md)
+  - [Deploying on a Mac](setup/mac_homeserver.md)
 - [Exposing a server with a static IP](setup/static_ip.md)
 - [Exposing a home server](setup/home_network.md)
+- [Keeping a server private](setup/private_tailscale.md)
 - [Managed Instances](setup/managed_instance.md)
 
 # Operation
