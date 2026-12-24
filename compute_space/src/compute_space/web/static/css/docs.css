@@ -1,0 +1,386 @@
+/* The manual: contents on the left, one page of prose in a panel on the right. Everything structural
+   (panel, section labels, tables, buttons) comes from base.css and components.css; this file only
+   covers what rendered markdown needs on top. */
+
+.docs {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+/* ── Contents ──────────────────────────────────────────────────────── */
+
+.docs-nav__heading {
+  display: none;
+}
+
+.docs-nav__section {
+  margin-bottom: var(--space-5);
+}
+
+.docs-nav__section .section-label {
+  margin-bottom: var(--space-2);
+}
+
+.docs-nav__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.docs-nav__list li {
+  margin: 0;
+}
+
+/* Block links with vertical padding, so each row is a touch target of at least 24px. */
+.docs-nav__link {
+  display: block;
+  padding: var(--space-1) 0;
+  color: var(--fg-secondary);
+  text-decoration: none;
+}
+
+.docs-nav__link:hover {
+  color: var(--fg-primary);
+  text-decoration: underline;
+}
+
+.docs-nav__link[aria-current="page"] {
+  color: var(--fg-primary);
+  font-weight: var(--weight-emphasized);
+}
+
+/* ── Prose ─────────────────────────────────────────────────────────── */
+
+/* Body text is set tighter elsewhere, for labels and short descriptions. Paragraphs of a manual
+   need more air between lines to read comfortably. */
+.docs-page {
+  line-height: 1.5;
+}
+
+/* The page title. The type scale stops at 16px, which is also the h2 size here, so the title
+   gets one size of its own to sit above the sections. */
+.docs-page h1 {
+  margin: 0 0 var(--space-5);
+  font-size: 20px;
+  line-height: 1.3;
+}
+
+.docs-page h4 {
+  color: var(--fg-secondary);
+}
+
+.docs-page p,
+.docs-page ul,
+.docs-page ol {
+  margin: 0 0 var(--space-4);
+}
+
+.docs-page ul,
+.docs-page ol {
+  padding-left: var(--space-6);
+}
+
+.docs-page li + li {
+  margin-top: var(--space-1);
+}
+
+.docs-page li > ul,
+.docs-page li > ol {
+  margin: var(--space-1) 0 0;
+}
+
+.docs-page .task-list-item {
+  list-style: none;
+}
+
+.docs-page .task-list-item-checkbox {
+  margin: 0 var(--space-2) 0 calc(-1 * var(--space-6));
+}
+
+.docs-page img {
+  max-width: 100%;
+}
+
+/* Inline code: a tint and no box, so a sentence with several reads as a sentence. A long path or URL may break
+   anywhere rather than push past the panel on a phone. */
+.docs-page code {
+  padding: 1px var(--space-1);
+  background: var(--bg-secondary);
+  font-size: var(--text-body-sm);
+  overflow-wrap: anywhere;
+}
+
+/* Code blocks. Pygments wraps highlighted ones in .codehilite; unknown languages come as a bare pre. */
+.docs-page pre {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-4);
+  background: var(--bg-secondary);
+  border: var(--border-w) solid var(--fg-border);
+  font-size: var(--text-body-sm);
+  line-height: 1.45;
+  overflow-x: auto;
+}
+
+.docs-page pre code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+}
+
+/* Highlighted code. Pygments only classifies the tokens (.k keyword, .s string and so on); the colours are the
+   page's own status tokens, so they follow the theme and keep contrast on the block's background. Five groups
+   are enough to read a sample by: comments, keywords, strings, numbers and the names of things. Anything else,
+   including placeholders like <app> that Pygments marks as errors, is plain text. */
+.docs-page .codehilite .c,
+.docs-page .codehilite .ch,
+.docs-page .codehilite .cm,
+.docs-page .codehilite .cp,
+.docs-page .codehilite .cpf,
+.docs-page .codehilite .c1,
+.docs-page .codehilite .cs {
+  color: var(--fg-status-info);
+  font-style: italic;
+}
+
+.docs-page .codehilite .k,
+.docs-page .codehilite .kc,
+.docs-page .codehilite .kd,
+.docs-page .codehilite .kn,
+.docs-page .codehilite .kp,
+.docs-page .codehilite .kr,
+.docs-page .codehilite .kt,
+.docs-page .codehilite .gh,
+.docs-page .codehilite .gu {
+  font-weight: var(--weight-emphasized);
+}
+
+.docs-page .codehilite .s,
+.docs-page .codehilite .sa,
+.docs-page .codehilite .sb,
+.docs-page .codehilite .sc,
+.docs-page .codehilite .dl,
+.docs-page .codehilite .sd,
+.docs-page .codehilite .s2,
+.docs-page .codehilite .se,
+.docs-page .codehilite .sh,
+.docs-page .codehilite .si,
+.docs-page .codehilite .sx,
+.docs-page .codehilite .sr,
+.docs-page .codehilite .s1,
+.docs-page .codehilite .ss {
+  color: var(--fg-status-negative);
+}
+
+.docs-page .codehilite .m,
+.docs-page .codehilite .mb,
+.docs-page .codehilite .mf,
+.docs-page .codehilite .mh,
+.docs-page .codehilite .mi,
+.docs-page .codehilite .il,
+.docs-page .codehilite .mo {
+  color: var(--fg-status-warning);
+}
+
+.docs-page .codehilite .na,
+.docs-page .codehilite .nb,
+.docs-page .codehilite .nc,
+.docs-page .codehilite .nd,
+.docs-page .codehilite .ne,
+.docs-page .codehilite .nf,
+.docs-page .codehilite .fm,
+.docs-page .codehilite .nt,
+.docs-page .codehilite .nv,
+.docs-page .codehilite .vc,
+.docs-page .codehilite .vg,
+.docs-page .codehilite .vi,
+.docs-page .codehilite .vm,
+.docs-page .codehilite .bp {
+  color: var(--fg-status-positive);
+}
+
+/* The table-scroll wrapper comes from the markdown renderer; the panel already styles the table. */
+.docs-page .table-scroll {
+  margin: 0 0 var(--space-4);
+}
+
+/* An identifier in a table cell stays whole; the table scrolls instead. */
+.docs-page td code {
+  overflow-wrap: normal;
+}
+
+.docs-page th {
+  white-space: normal;
+}
+
+.docs-page .page-actions {
+  float: right;
+}
+
+/* ── Copy controls ─────────────────────────────────────────────────── */
+
+.copy-md {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-left: var(--space-1);
+  vertical-align: middle;
+  color: var(--fg-secondary);
+  text-decoration: none;
+  opacity: 0;
+}
+
+/* The page's control shows on hover of its heading; the manual's sits in the section head as a plain action. */
+h1:hover .copy-md,
+.copy-md:focus-visible,
+.copy-md.copied,
+.page-actions .copy-md,
+.section-head .copy-md {
+  opacity: 1;
+}
+
+.copy-md:hover {
+  color: var(--fg-primary);
+  background-image: linear-gradient(var(--interactive-hover), var(--interactive-hover));
+}
+
+.copy-md.copied {
+  color: var(--fg-status-positive);
+}
+
+/* The tooltip. Not the native title attribute: it waits about a second, and browsers are
+   inconsistent about showing it while the pointer is over the <svg> inside the anchor. */
+.copy-md .tip {
+  position: absolute;
+  bottom: calc(100% + 5px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: var(--space-1) var(--space-2);
+  background: var(--fg-primary);
+  color: var(--fg-inverted);
+  font-size: var(--text-body-sm);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-body-sm);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.copy-md:hover .tip,
+.copy-md:focus-visible .tip {
+  opacity: 1;
+}
+
+/* ── Pager ─────────────────────────────────────────────────────────── */
+
+.docs-pager {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-top: var(--space-7);
+  padding-top: var(--space-4);
+  border-top: var(--border-w) solid var(--fg-border);
+}
+
+/* ── Wide screens: the contents beside the page ─────────────────────── */
+
+@media (min-width: 641px) {
+  /* The contents stay in view while the page scrolls, and scroll on their own if the window is too short for
+     them; the height stops above the grass, so no entry sits over it. The top padding starts the list level
+     with the page's title, inside the panel's padding, rather than with the panel's edge. */
+  .docs-nav {
+    position: sticky;
+    top: 0;
+    max-height: calc(100vh - var(--grass-height));
+    overflow-y: auto;
+    padding-top: calc(var(--space-6) + var(--space-1));
+  }
+}
+
+/* With room beside the column, the page takes the whole column and the contents hang in the margin to its left,
+   so the prose is as wide as every other page's content: the grid grows leftward by the contents' track. The
+   threshold is the column, its gutters, the contents and the gap between them. */
+@media (min-width: 1040px) {
+  .docs {
+    margin-left: calc(-180px - var(--space-6));
+  }
+}
+
+/* ── Phones: the index is a page of its own ────────────────────────── */
+
+@media (max-width: 640px) {
+  /* minmax(0, ...) so a long code line scrolls inside its block instead of widening the page. */
+  .docs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* /docs/ is the index: the tree alone. Every other page is its body alone, and the browser's back
+     button leads to the tree. */
+  .docs-nav,
+  .docs--index .docs-page {
+    display: none;
+  }
+
+  /* In the same panel as a page, since it stands in for one: .panel's phone inset. */
+  .docs--index .docs-nav {
+    display: block;
+    padding: var(--space-5) var(--space-4);
+    background: var(--bg-surface);
+    border: var(--border-w) solid var(--fg-border);
+    box-shadow: var(--shadow-card);
+  }
+
+  .docs--index .docs-nav__section:last-child {
+    margin-bottom: 0;
+  }
+
+  /* Set like a page: the title, section headings and linked lists take the prose styles above. */
+  .docs--index .docs-nav {
+    line-height: 1.5;
+  }
+
+  .docs--index .docs-nav__heading {
+    display: block;
+    margin: 0 0 var(--space-5);
+    font-size: 20px;
+    line-height: 1.3;
+  }
+
+  .docs--index .docs-nav__section .section-label {
+    margin: var(--space-7) 0 var(--space-2);
+    font-size: var(--text-body-lg);
+    line-height: var(--leading-body-lg);
+    letter-spacing: 0;
+    text-transform: none;
+    opacity: 1;
+  }
+
+  .docs--index .docs-nav__list {
+    padding-left: var(--space-6);
+    list-style: disc;
+  }
+
+  .docs--index .docs-nav__link {
+    display: inline;
+    padding: 0;
+    color: var(--fg-primary);
+    text-decoration: underline;
+  }
+
+  .docs--index .docs-nav__list li + li {
+    margin-top: var(--space-1);
+  }
+
+  /* The index shows no page, so none of its entries is the current one. */
+  .docs--index .docs-nav__link[aria-current="page"] {
+    font-weight: var(--weight-regular);
+  }
+
+  .copy-md {
+    opacity: 1;
+  }
+}
